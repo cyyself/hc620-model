@@ -1,0 +1,13 @@
+{"trace": "mkfs_btrfs_zoned_16g", "dev": "/dev/sdc", "elapsed_ms": 1322.241}
+{"trace":"/tmp/hc620_fs_replay/btrfs_seq_256m.trace","dev":"/dev/sdc","elapsed_ms":2002.288,"rd_cmds":0,"wr_cmds":255,"fua_cmds":2,"flush_cmds":2,"zreset_cmds":0,"rd_mib":0.000,"wr_mib":256.633}
+{"trace":"/tmp/hc620_fs_replay/btrfs_wal_sync.trace","dev":"/dev/sdc","elapsed_ms":3168.758,"rd_cmds":0,"wr_cmds":301,"fua_cmds":150,"flush_cmds":150,"zreset_cmds":0,"rd_mib":0.000,"wr_mib":31.555}
+{"trace":"/tmp/hc620_fs_replay/ext4_pmr_wal_sync.trace","dev":"/dev/sdc","elapsed_ms":3609.937,"rd_cmds":0,"wr_cmds":300,"fua_cmds":150,"flush_cmds":150,"zreset_cmds":0,"rd_mib":0.000,"wr_mib":12.312}
+{"trace":"/tmp/hc620_fs_replay/f2fs_bulk_b0_od.trace","dev":"/dev/sdc","elapsed_ms":1184.903,"rd_cmds":0,"wr_cmds":65,"fua_cmds":0,"flush_cmds":1,"zreset_cmds":0,"rd_mib":0.000,"wr_mib":256.254}
+{"trace":"/tmp/hc620_fs_replay/f2fs_bulk_b3_pmradj.trace","dev":"/dev/sdc","elapsed_ms":1664.486,"rd_cmds":0,"wr_cmds":67,"fua_cmds":0,"flush_cmds":1,"zreset_cmds":0,"rd_mib":0.000,"wr_mib":256.254}
+{"trace":"/tmp/hc620_fs_replay/f2fs_ckpt_b0_od.trace","dev":"/dev/sdc","elapsed_ms":5907.511,"rd_cmds":1,"wr_cmds":507,"fua_cmds":101,"flush_cmds":301,"zreset_cmds":0,"rd_mib":0.004,"wr_mib":3.945}
+{"trace":"/tmp/hc620_fs_replay/f2fs_ckpt_b3_pmradj.trace","dev":"/dev/sdc","elapsed_ms":3973.406,"rd_cmds":1,"wr_cmds":507,"fua_cmds":101,"flush_cmds":301,"zreset_cmds":0,"rd_mib":0.004,"wr_mib":3.945}
+{"trace":"/tmp/hc620_fs_replay/f2fs_sync_b0_od.trace","dev":"/dev/sdc","elapsed_ms":1944.812,"rd_cmds":1,"wr_cmds":303,"fua_cmds":1,"flush_cmds":150,"zreset_cmds":0,"rd_mib":0.004,"wr_mib":2.965}
+{"trace":"/tmp/hc620_fs_replay/f2fs_sync_b3_pmradj.trace","dev":"/dev/sdc","elapsed_ms":2024.531,"rd_cmds":1,"wr_cmds":303,"fua_cmds":1,"flush_cmds":150,"zreset_cmds":0,"rd_mib":0.004,"wr_mib":2.965}
+{"trace":"/tmp/hc620_fs_replay/zonefs_abab_256k.trace","dev":"/dev/sdc","elapsed_ms":2304.261,"rd_cmds":0,"wr_cmds":256,"fua_cmds":0,"flush_cmds":2,"zreset_cmds":0,"rd_mib":0.000,"wr_mib":64.000}
+{"trace":"/tmp/hc620_fs_replay/zonefs_batched_2m.trace","dev":"/dev/sdc","elapsed_ms":845.854,"rd_cmds":0,"wr_cmds":256,"fua_cmds":0,"flush_cmds":2,"zreset_cmds":0,"rd_mib":0.000,"wr_mib":64.000}
+{"trace":"/tmp/hc620_fs_replay/zonefs_wal_sync.trace","dev":"/dev/sdc","elapsed_ms":1292.187,"rd_cmds":0,"wr_cmds":150,"fua_cmds":0,"flush_cmds":150,"zreset_cmds":0,"rd_mib":0.000,"wr_mib":9.375}

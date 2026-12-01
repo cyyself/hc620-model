@@ -1,0 +1,80 @@
+{
+  "interface": {
+    "read_cmd_overhead_us": 45.0,
+    "read_link_mib_s": 471.8856349132676,
+    "write_cmd_overhead_us": 45.0,
+    "write_link_mib_s": 275.6452248637292,
+    "empty_flush_us": 879.68
+  },
+  "zbr": {
+    "rpm": 7200,
+    "t_rev_us": 8333.333333333334,
+    "rho_id_od": 0.4698689271505687,
+    "smr_read_poly_u": [
+      1.2023392080244844,
+      -119.91312663852035,
+      234.64036481003276
+    ],
+    "smr_write_poly_u": [
+      -6.639757017139229,
+      -103.91689364998466,
+      224.63552889693355
+    ],
+    "pmr_v_od_mib_s": 149.35399999999998,
+    "pmr_v_mid_mib_s": 133.812,
+    "pmr_write_ratio": 0.9901960833963407
+  },
+  "seek": {
+    "a_ms": 3.047631286785696,
+    "b_sqrt_ms": 4.598799264202286,
+    "c_lin_ms": 7.170764315404074,
+    "same_zone_seek_ms": 1.35,
+    "head_switch_ms": 0.85,
+    "write_settle_ms": 0.3,
+    "u_pmr_center": 0.673,
+    "u_pmr_span": 0.035
+  },
+  "cache_and_zbd": {
+    "max_ncq_depth": 32,
+    "max_open_zones": 128,
+    "unwritten_read_us": 994.5,
+    "read_ahead_segments": 32,
+    "read_ahead_seg_kib": 1024,
+    "read_bridge_max_gap_kib": 128,
+    "write_gate_turnaround_us": 1350.0,
+    "wce_dirty_capacity_mib": 104.0,
+    "wce_hwm_mib": 72.0,
+    "wce_lwm_mib": 40.0,
+    "wce_idle_start_ms": 50.0,
+    "zone_reset_us": 1224.69,
+    "zone_reset_all_us": 1098780.0,
+    "zone_open_us": 662.56,
+    "zone_close_us": 1447.21,
+    "zone_finish_us": 1134.35
+  },
+  "head_serpentine_profile": {
+    "head_bpi_scale": [
+      1.0314,
+      1.0134,
+      1.0034,
+      0.8835,
+      1.0254,
+      0.9904,
+      1.0913,
+      1.0014,
+      1.0663,
+      0.9115,
+      1.0394,
+      0.9614,
+      0.9954,
+      1.0643,
+      0.8545,
+      0.9674
+    ],
+    "serp_tracks_per_band": 340,
+    "dirty_flush_ovh_us": 1350.0,
+    "adj_fua_turnaround_delta_us": 8555.93,
+    "radial_zbr_r2_smooth": 0.919921953630049,
+    "radial_zbr_r2_head_profile": 0.999813142211408
+  }
+}

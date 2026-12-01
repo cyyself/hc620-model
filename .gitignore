@@ -1,0 +1,7 @@
+/build/
+/third_party/
+*.raw
+*.zmeta
+*.qcow2
+__pycache__/
+*.pyc

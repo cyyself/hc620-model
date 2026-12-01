@@ -1,0 +1,4 @@
+[submodule "qemu"]
+	path = qemu
+	url = https://github.com/cyyself/qemu.git
+	branch = hc620-hddsim
