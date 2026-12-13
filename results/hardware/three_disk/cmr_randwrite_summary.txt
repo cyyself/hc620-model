@@ -1,0 +1,20 @@
+
+== 8g qd1
+  sdf: IOPS per round   543.4   534.7   550.1  | avg   542.7  mean lat   1.83 ms  p99    9.50 ms
+  sdg: IOPS per round   549.2   547.4   554.6  | avg   550.4  mean lat   1.80 ms  p99    9.50 ms
+  sdh: IOPS per round   581.1   586.1   584.8  | avg   584.0  mean lat   1.69 ms  p99    6.96 ms
+
+== 8g qd32
+  sdf: IOPS per round   528.2   526.4   532.7  | avg   529.1  mean lat  60.42 ms  p99  107.13 ms
+  sdg: IOPS per round   541.9   543.6   531.6  | avg   539.1  mean lat  59.31 ms  p99  102.59 ms
+  sdh: IOPS per round   576.1   568.4   557.9  | avg   567.5  mean lat  56.35 ms  p99  102.24 ms
+
+== full qd1
+  sdf: IOPS per round   553.2   553.8   554.5  | avg   553.8  mean lat   1.79 ms  p99    9.02 ms
+  sdg: IOPS per round   549.9   550.1   551.8  | avg   550.6  mean lat   1.80 ms  p99    8.93 ms
+  sdh: IOPS per round   578.6   579.0   578.0  | avg   578.6  mean lat   1.71 ms  p99    5.54 ms
+
+== 8g sync
+  sdf: IOPS per round   115.6    95.2    98.5  | avg   103.1  mean lat   0.76 ms  p99    1.84 ms
+  sdg: IOPS per round   111.2    97.6    97.4  | avg   102.1  mean lat   0.74 ms  p99    1.82 ms
+  sdh: IOPS per round   120.4   100.6    97.6  | avg   106.2  mean lat   0.77 ms  p99    1.78 ms

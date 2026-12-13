@@ -42,7 +42,7 @@ HDDSIM_MODE=fast-ssd ./vm/run_kvm_hddsim.sh
 | `max_open_zones` | `128` | Maximum open sequential-write-required zones (`1..4096`) |
 | `ncq_depth` | `32` | Device NCQ SPTF queue depth (`1..32`) |
 | `wce` / `rcd` | `on` / `off` | Initial Write Cache Enable and Read Cache Disable mode-page bits |
-| `head_profile` | `off` | Enable optional 16-head adaptive BPI, `340`-track serpentine shingle layout, & `1,350 µs` dirty-flush commit (`on`/`off`) |
+| `head_profile` | `off` | Enable optional 16-head adaptive BPI & `340`-track serpentine shingle layout (`on`/`off`) |
 | `zmeta` | `""` | Path to dual-slot CRC32 zone-metadata persistence file |
 | `telemetry` | `""` | Optional host JSONL path written on reset, `--settle`, and shutdown |
 | `gate_burst_us` | `180` | Fast-mode burst coalescing window in microseconds (`scsi-hddsim-fast`) |

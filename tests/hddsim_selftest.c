@@ -108,6 +108,17 @@ static void run_timestamped_trace(bool tick_paced, hds_tstats_t *out_ts, hds_ns_
     for (uint32_t i = 0; i < log.count && i < 2048U; i++) {
         if (log.ts[i] > max_done) max_done = log.ts[i];
     }
+    /* Idle read-ahead keeps streaming after the last completion and is charged up to
+     * the current time, so read both runs' counters at the same instant rather than
+     * at the paced run's tick-rounded `cur`. */
+    hds_ns_t t_end = max_done + 20000000ULL;
+    if (tick_paced) {
+        while (cur + 10000ULL < t_end) {
+            cur += 10000ULL;
+            hds_advance(d, cur);
+        }
+    }
+    hds_advance(d, t_end);
     assert(hds_get_busy_overlap_ns(d) == 0ULL);
     hds_get_tstats(d, out_ts);
     *out_makespan = max_done - t0;
@@ -465,6 +476,9 @@ int main(void) {
     now = hds_quiesce(d, now);
     /* Start a foreground sync FUA read on Zone 0 so d->cur_op.busy == true keeps FINISH pending! */
     assert(hds_submit_ex(d, now, 8945, HDS_OP_READ, 0ULL, 64U, HDS_REQ_FUA) == HDS_OK);
+    /* Let the read finish decoding so it is on the actuator before the writes arrive. */
+    now += (hds_ns_t)(p.read_decode_us * 1000.0) + 1000ULL;
+    hds_advance(d, now);
     assert(hds_submit_ex(d, now, 8946, HDS_OP_WRITE, z63b, 64U, HDS_REQ_DEFER_PAYLOAD) == HDS_OK);
     assert(hds_submit_ex(d, now, 8947, HDS_OP_ZONE_FINISH, z63b, 0, 0) == HDS_OK);
     /* Abort uncommitted write 8946 FIRST, THEN cancel the last FINISH owner 8947 while cur_op.busy! */
@@ -674,7 +688,8 @@ int main(void) {
     hds_reset_stats(d);
     assert(hds_submit_ex(d, now, 8963, HDS_OP_READ, (uint64_t)z_id * p.zone_sectors, 64U, HDS_REQ_FUA) == HDS_OK);
     hds_drain_cbs(d);
-    now += 3000000ULL; /* 3.0 ms into active full-stroke OD->ID seek */
+    /* 3.0 ms into the active full-stroke OD->ID seek, which starts once the read is decoded */
+    now += (hds_ns_t)(p.read_decode_us * 1000.0) + 3000000ULL;
     hds_advance(d, now);
 
     hds_tstats_t ts_before;
@@ -706,7 +721,7 @@ int main(void) {
     hds_reset_stats(d);
     assert(hds_submit_ex(d, now, 8964, HDS_OP_READ, (uint64_t)z_od * p.zone_sectors, 64U, HDS_REQ_FUA) == HDS_OK);
     hds_drain_cbs(d);
-    now += 3000000ULL;
+    now += (hds_ns_t)(p.read_decode_us * 1000.0) + 3000000ULL;
     hds_reset_controller(d, now);
     hds_tstats_t ts_mid_rst;
     hds_get_tstats(d, &ts_mid_rst);

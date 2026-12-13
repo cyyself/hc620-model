@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HC620 timing model</title>
+<meta name="claude:search" content="An illustrated explainer of a discrete-event timing model for a 14 TB host-managed SMR hard drive. A live platter diagram lets you pick two zones, a request size and a command, and shows the seek, rotational wait and transfer the model charges. Metro-map pipeline diagram, charts comparing the model with real drive measurements, and a list of known gaps. Also known as a disk simulator, HDD latency model or storage emulator walkthrough.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#eef1f4);--mute:light-dark(#555c64,#9ba4ae);
+--rule:light-dark(#e3e6ea,#262c34);--soft:light-dark(#f4f5f7,#161a21);
+--red:light-dark(#e6261f,#ff4a42);--blue:light-dark(#0a5cff,#5b93ff);--amber:#ffb400;--green:light-dark(#00a05a,#2cc47e);
+--plat1:light-dark(#eef0f3,#2a3039);--plat2:light-dark(#c9ced6,#1a1f27)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.6vw,52px);letter-spacing:-.01em}
+h2{font-size:clamp(26px,3.2vw,38px);margin-bottom:12px}
+h3{font-size:18px;line-height:1.25;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+a{color:var(--blue)}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{border-top:12px solid var(--red)}
+.lede{font-size:18px;color:var(--mute);margin-top:14px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,48px);margin-top:28px;align-items:start}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.platter svg{width:100%;height:auto;display:block;max-width:520px;margin:0 auto}
+.ctl{display:grid;gap:16px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;align-items:start}.row>label,.row>.lab{padding-top:11px}
+@media(max-width:480px){.row{grid-template-columns:minmax(0,1fr)}}
+label,.lab{font-weight:600;font-size:15px}
+input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0}
+.zv{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;color:var(--mute)}
+.zv b{color:var(--ink);font-size:15px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 15px Figtree,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:22px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button.sm{min-height:36px;padding:0 10px;font-size:13px;border-width:1.5px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.total{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-top:4px}
+.total .big{font-size:clamp(40px,6vw,60px);font-weight:800;line-height:1}
+.total .unit{font-size:20px;font-weight:600}
+.total .avg{color:var(--mute);font-size:15px}
+.stackbar{display:flex;height:34px;border-radius:6px;overflow:hidden;background:var(--soft);margin-top:10px}
+.stackbar span{display:block;height:100%}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px 14px;margin-top:10px;font-size:14px}
+.parts div{border-left:6px solid;padding-left:8px;line-height:1.3}
+.parts b{display:block;font-size:17px}
+.note{font-size:14px;color:var(--mute);margin-top:8px;max-width:70ch}
+.nav{display:flex;gap:6px 18px;overflow-x:auto;padding:14px max(5vw,16px);border-block:1px solid var(--rule);font-weight:600;font-size:15px;white-space:nowrap}
+.nav a{flex:none;color:var(--ink);text-decoration:none;padding:6px 0}
+.nav a:hover{color:var(--red)}
+section.band+section.band{border-top:1px solid var(--rule)}
+.st{display:flex;gap:14px;align-items:flex-start}
+.st::before{content:"";flex:none;width:22px;height:22px;border-radius:50%;border:5px solid var(--ink);background:var(--bg);margin-top:6px;box-shadow:0 0 0 5px var(--red)}
+figure{margin:18px 0 0}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:80ch}
+.scroll{overflow-x:auto}
+.metro{min-width:860px}
+.chart{width:100%;display:block}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px 36px}
+.kf{display:flex;flex-wrap:wrap;gap:14px 40px;margin:8px 0 4px}
+.kf div{line-height:1.2}
+.kf b{display:block;font-size:clamp(30px,4vw,44px);font-weight:800}
+.kf span{display:block;font-size:14px;color:var(--mute);max-width:30ch}
+.kf .hl b{background:var(--amber);color:#111;padding:0 6px;display:inline-block}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--mute);margin-top:6px}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.bars{display:grid;gap:8px;margin-top:12px}
+.bar{display:grid;grid-template-columns:minmax(7em,13em) minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.bar .tr{display:flex;flex-direction:column;gap:3px}
+.bar .b{height:14px;border-radius:3px;display:flex;align-items:center}
+.bar .b em{font-style:normal;font-size:13px;font-weight:600;margin-left:calc(100% + 6px);white-space:nowrap}
+@media(max-width:520px){.bar{grid-template-columns:minmax(0,1fr)}}
+.grp{margin-top:18px}
+.grp h3{margin-top:0}
+ul.gaps{padding-left:0;list-style:none;display:grid;gap:12px;max-width:80ch}
+ul.gaps li{border-left:6px solid var(--red);padding:2px 0 2px 14px}
+ul.gaps b{display:block}
+code{font-size:14px;background:var(--soft);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.foot{font-size:14px;color:var(--mute)}
+@media(prefers-reduced-motion:no-preference){.stackbar span{transition:flex-basis .25s ease}}
+.rc{border-collapse:collapse;width:100%;min-width:640px;font-size:15px;margin-top:18px}.rc th,.rc td{text-align:left;padding:9px 12px;border-bottom:1px solid color-mix(in srgb,currentColor 14%,transparent);vertical-align:top}.rc th{font-weight:800;border-bottom:3px solid var(--red)}.rc td:nth-child(2),.rc td:nth-child(3){white-space:nowrap}
+</style>
+</head>
+<body>
+
+<header class="band top">
+<div class="wrap">
+<h1>How the HC620 model times every request</h1>
+<p class="lede">libhddsim converts each disk command into head movement, waiting for the platter to turn, and transfer, on a simulated 14 TB platter. Pick two zones below to see what it charges.</p>
+
+<div class="hero">
+  <div class="platter">
+    <svg id="plat" viewBox="0 0 420 420" role="img" aria-label="Top view of the platter: the head seeks from one radius to another, then waits while the platter brings the target sector around."></svg>
+  </div>
+  <div class="ctl">
+    <div class="row"><label for="zf">From zone</label>
+      <div><input id="zf" type="range" min="0" max="52155" step="1" value="524">
+      <div class="zv"><b id="zfv"></b><span id="zfd"></span></div>
+      <div class="seg" style="margin-top:6px"><button class="sm" data-z="zf" data-v="524">Outer edge</button><button class="sm" data-z="zf" data-v="100">CMR zone 100</button><button class="sm" data-z="zf" data-v="26000">Middle</button><button class="sm" data-z="zf" data-v="52155">Inner edge</button></div></div></div>
+    <div class="row"><label for="zt">To zone</label>
+      <div><input id="zt" type="range" min="0" max="52155" step="1" value="523">
+      <div class="zv"><b id="ztv"></b><span id="ztd"></span></div>
+      <div class="seg" style="margin-top:6px"><button class="sm" data-z="zt" data-v="523">CMR zone 523</button><button class="sm" data-z="zt" data-v="39000">Next to CMR</button><button class="sm" data-z="zt" data-v="26000">Middle</button><button class="sm" data-z="zt" data-v="52155">Inner edge</button></div></div></div>
+    <div class="row"><span class="lab">Size</span><div class="seg" id="sz"><button data-v="4096" aria-pressed="true">4 KiB</button><button data-v="65536">64 KiB</button><button data-v="1048576">1 MiB</button><button data-v="16777216">16 MiB</button></div></div>
+    <div class="row"><span class="lab">Command</span><div class="seg" id="op"><button data-v="r" aria-pressed="true">Read</button><button data-v="wc">Write, cache on</button><button data-v="ws">Write + flush</button></div></div>
+    <div class="row"><label for="ang">Sector angle</label>
+      <div><input id="ang" type="range" min="0" max="359" step="1" value="200"><div class="zv"><span id="angd"></span><button class="sm" id="spin" type="button">Random angle</button></div></div></div>
+    <div>
+      <div class="total"><span class="big" id="tot"></span><span class="unit">ms</span><span class="avg" id="avg"></span></div>
+      <div class="stackbar" id="sb"></div>
+      <div class="parts" id="pt"></div>
+      <p class="note" id="nt"></p>
+    </div>
+  </div>
+</div>
+</div>
+</header>
+
+<nav class="nav" aria-label="Sections"><a href="#pipeline">Pipeline</a><a href="#geometry">Geometry</a><a href="#seek">Seek and rotation</a><a href="#queue">Queue</a><a href="#cache">Write cache</a><a href="#validation">Validation</a><a href="#qemu">In QEMU</a><a href="#recal">13 Dec changes</a><a href="#gaps">Known gaps</a></nav>
+
+<section class="band" id="pipeline"><div class="wrap">
+<div class="st"><div>
+<h2>A request moves along one line through the model</h2>
+<p>Every command enters a 32-slot queue. Cached writes and cache-hit reads take a short branch. Everything else waits for the scheduler, which picks the request the head can reach soonest. Its address is then mapped to a cylinder, head and angle, and charged seek, rotation and transfer time. The completion time goes onto an event heap, which QEMU either waits for in real time or jumps straight to.</p>
+</div></div>
+<figure>
+<div class="scroll"><svg class="metro" viewBox="0 0 1120 400" role="img" aria-label="Pipeline: host, queue, read and write caches, scheduler, geometry, seek, rotation, transfer, link, event heap, QEMU.">
+<g fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M190 150 L250 90 L410 90 L470 150" stroke="var(--blue)" stroke-width="9"/>
+<path d="M190 150 L250 210 L410 210 L470 150" stroke="var(--green)" stroke-width="9"/>
+<path d="M330 210 L330 330" stroke="var(--green)" stroke-width="5" stroke-dasharray="2 9"/>
+<path d="M50 150 L1060 150 L1092 182 L1092 298 L1060 330 L230 330" stroke="var(--red)" stroke-width="11"/>
+</g>
+<g fill="var(--bg)" stroke="currentColor" stroke-width="3.5">
+<circle cx="50" cy="150" r="10"/><circle cx="190" cy="150" r="10"/><circle cx="330" cy="90" r="10"/><circle cx="330" cy="210" r="10"/>
+<circle cx="470" cy="150" r="10"/><circle cx="640" cy="150" r="10"/><circle cx="790" cy="150" r="10"/><circle cx="920" cy="150" r="10"/><circle cx="1040" cy="150" r="10"/>
+<circle cx="920" cy="330" r="10"/><circle cx="560" cy="330" r="10"/><rect x="216" y="316" width="28" height="28" rx="4"/>
+</g>
+<g fill="currentColor" font-size="14" font-weight="800">
+<text x="50" y="186" text-anchor="middle">Host</text>
+<text x="180" y="186" text-anchor="end">Queue</text>
+<text x="330" y="54" text-anchor="middle">Read cache</text>
+<text x="318" y="240" text-anchor="end">Write cache</text>
+<text x="482" y="186">Scheduler</text>
+<text x="640" y="104" text-anchor="middle">Geometry map</text>
+<text x="790" y="186" text-anchor="middle">Seek</text>
+<text x="920" y="104" text-anchor="middle">Rotation</text>
+<text x="1100" y="122" text-anchor="end">Transfer</text>
+<text x="920" y="366" text-anchor="middle">Link and ack</text>
+<text x="560" y="366" text-anchor="middle">Event heap</text>
+<text x="230" y="300" text-anchor="middle">QEMU</text>
+</g>
+<g fill="var(--mute)" font-size="12.5">
+<text x="50" y="203" text-anchor="middle">submit</text>
+<text x="180" y="203" text-anchor="end">32 slots (NCQ)</text>
+<text x="330" y="72" text-anchor="middle">32 × 1 MiB, read-ahead, 128 KiB gap bridging</text>
+<text x="318" y="257" text-anchor="end">66 MiB, drains from 52 MiB</text>
+<text x="318" y="273" text-anchor="end">or after 45 ms idle</text>
+<text x="342" y="296">early ack</text>
+<text x="420" y="232">destage</text>
+<text x="482" y="203">shortest positioning time first,</text>
+<text x="482" y="219">aged; forced after 450 ms</text>
+<text x="640" y="122" text-anchor="middle">LBA → cylinder, head, angle</text>
+<text x="790" y="203" text-anchor="middle">2.41 + 4.03√d + 8.07d ms</text>
+<text x="790" y="219" text-anchor="middle">√ below 3.3%; +0.5 ms settle</text>
+<text x="920" y="122" text-anchor="middle">7,200 rpm, 8.33 ms a turn</text>
+<text x="1080" y="186" text-anchor="end">242 → 115 MiB/s</text>
+<text x="1080" y="202" text-anchor="end">outer → inner edge</text>
+<text x="920" y="383" text-anchor="middle">SATA ≈ 530 MiB/s</text>
+<text x="560" y="383" text-anchor="middle">next completion time</text>
+<text x="230" y="382" text-anchor="middle">real-time timer or</text>
+<text x="230" y="398" text-anchor="middle">fast busy-time clock</text>
+</g>
+</svg></div>
+<figcaption>Constants are the model's defaults in <code>hds_default_params()</code>. d is the seek distance as a fraction of the full stroke. A read hit in the read cache skips the mechanics and is charged 63 µs plus the link transfer.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="geometry"><div class="wrap">
+<div class="st"><div>
+<h2>Address order is not platter order</h2>
+<p>The 524 CMR zones sit at the start of the address space, yet they are written roughly two-thirds of the way in towards the spindle. The fast outer edge goes to SMR zone 524 onwards. The model places each SMR zone by area: equal zones take equal areas of a ring, so outer zones are narrower and faster. Transfer speed follows a fitted curve from 242 MiB/s at the outer edge to 115 MiB/s at the inner edge.</p>
+</div></div>
+<figure>
+<div class="scroll"><svg viewBox="0 0 1000 190" style="min-width:620px;width:100%" role="img" aria-label="Address order versus radial position: CMR zones at the start of the address space are placed at 65.6 to 68.4 percent of the stroke.">
+<g font-size="13" fill="currentColor">
+<text x="0" y="22" font-weight="800">By address</text><text x="0" y="168" font-weight="800">On the platter</text>
+<text x="140" y="22" fill="var(--mute)">LBA 0</text><text x="990" y="22" text-anchor="end" fill="var(--mute)">14 TB</text>
+<text x="140" y="168" fill="var(--mute)">outer edge</text><text x="990" y="168" text-anchor="end" fill="var(--mute)">inner edge</text>
+</g>
+<rect x="140" y="34" width="10" height="30" fill="var(--amber)"/><rect x="150" y="34" width="840" height="30" fill="var(--blue)" opacity=".85"/>
+<rect x="140" y="120" width="558" height="30" fill="var(--blue)" opacity=".85"/><rect x="698" y="120" width="24" height="30" fill="var(--amber)"/><rect x="722" y="120" width="268" height="30" fill="var(--blue)" opacity=".85"/>
+<path d="M145 64 L710 120" stroke="var(--amber)" stroke-width="3" fill="none"/><path d="M150 64 L140 120" stroke="currentColor" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>
+<text x="160" y="54" font-size="13" fill="#fff" font-weight="600">SMR zones 524–52155, 13.9 TB, sequential-write-only</text>
+<text x="404" y="88" font-size="13" fill="currentColor">CMR zones 0–523 (131 GiB)</text>
+<text x="710" y="112" font-size="13" text-anchor="middle" fill="currentColor">66–68% of stroke</text>
+</svg></div>
+</figure>
+<div class="kf" style="margin-top:22px">
+<div class="hl"><b>±4%</b><span>average error on sequential speed, three drives the model never saw</span></div>
+<div><b>0.94–0.96</b><span>R² of the default curve on sdf, sdg and sdh</span></div>
+<div><b>0.78–0.82</b><span>R² of <code>head_profile=on</code> on the same zones</span></div>
+</div>
+<figure>
+<div class="key"><span><i style="background:var(--blue)"></i>sdf</span><span><i style="background:var(--green)"></i>sdg</span><span><i style="background:var(--amber)"></i>sdh</span><span><i style="border:2px solid currentColor"></i>calibration run, 31 zones</span></div>
+<svg class="chart" id="cz" role="img" aria-label="Sequential read speed versus zone: the model's curve against measurements from four drive runs."></svg>
+<figcaption>Sequential 1 MiB reads, one zone at a time, in MiB/s. sdf, sdg and sdh were measured on 9 Dec 2026, 24 zones each. The calibration run is the 31 zones the model was fitted to, on the drive that is now sdh. The optional <code>head_profile</code> mode copies per-head density from fixed anchor zones: it reproduces those 31 points almost exactly (R² 0.999) but misses the new zones by up to 22%. The dips are real and repeatable, but they differ from drive to drive, so the smooth default is the better predictor.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="seek"><div class="wrap">
+<div class="st"><div>
+<h2>Seek grows with the square root of distance; rotation adds about half a turn</h2>
+<p>Seek time is 2.41 + 4.03√d + 8.07d ms, where d is the fraction of the stroke crossed. The square-root term is the arm accelerating and braking; the linear term is the coast. Below 3.4% of the stroke the curve falls as a square root to 0.82 ms, so seeks within a few zones stay cheap. Before any of this, the drive spends about 0.46 ms decoding each read before it can schedule it. The constants were fitted on 13 Dec 2026, together, to the measured seek pairs below and to random reads at queue depths 1–32. The platter's angle is tracked continuously. After the arm settles, the model waits for the target sector to come round. If that is less than 160 µs away, the head can't catch it and waits a whole extra turn.</p>
+</div></div>
+<div class="cols">
+<figure>
+<svg class="chart" id="cs" role="img" aria-label="Mean 4 KiB random read latency versus seek distance from the outer edge, model versus measured."></svg>
+<figcaption>Alternating random 4 KiB reads between zone 524 and a second zone, each read anywhere in a full 256 MiB zone so the drive's cache can't help. Dots: measured on the calibration drive. Shaded: the model's seek and rotation per request. Each model point includes the 0.46 ms read decode. RMS error is 0.66 ms across 32 pairs: 0.49 ms after the first refit, and 1.07 ms for the original curve, which was up to 2.6 ms fast on seeks of 1–5% of the stroke. The largest miss is zone 524 → 530: the drive measures 2.9 ms and the model 5.8 ms.</figcaption>
+</figure>
+<figure>
+<div class="lab" style="margin-bottom:4px">CMR ↔ SMR pairs, mean ms</div>
+<div class="key"><span><i style="background:currentColor"></i>measured</span><span><i style="background:var(--red)"></i>model</span></div>
+<div class="bars" id="xb"></div>
+<figcaption>Zone 523 and zone 524 are neighbours by address, but 15.8 ms apart on the platter. Zone 0 to 523 takes longer than zone 0 to 260 on the drive, so the CMR zones run inward in address order across 65.6–68.4% of the stroke. An earlier version folded them so that zones 0 and 523 shared a cylinder (5.5 ms).</figcaption>
+</figure>
+</div>
+</div></section>
+
+<section class="band" id="queue"><div class="wrap">
+<div class="st"><div>
+<h2>A deeper queue shortens every seek</h2>
+<p>With more requests waiting, the scheduler scores each one by its exact positioning time (seek plus rotation from where the head is now), minus a small credit for age, and serves the lowest. At queue depth 32 the average seek drops from 7.3 to 2.8 ms and the average rotation from 4.3 to 1.5 ms. A new read only joins the choice once the drive has decoded it, 0.46 ms after it arrives, which sets how fast throughput climbs with depth. On the 24 zones measured on the three drives, the model is within 1% at depth 1 and 2.5% slow at depth 32. Depth 2 is the outlier, at 11% slow.</p>
+</div></div>
+<div class="kf">
+<div><b>83 vs 83</b><span>IOPS at depth 1, model vs mean of three drives</span></div>
+<div class="hl"><b>230 vs 236</b><span>IOPS at depth 32, model vs mean of three drives</span></div>
+</div>
+<figure>
+<div class="key"><span><i style="background:var(--blue)"></i>seek per request</span><span><i style="background:var(--amber)"></i>rotation per request</span></div>
+<div class="bars" id="qb"></div>
+<figcaption>Random 4 KiB reads spread over the 24 sampled zones, which cover the full stroke. Bars show the model's average positioning time per request at each queue depth, with its IOPS on the right. Measured IOPS on sdf / sdg / sdh: depth 1, 83.8 / 83.0 / 83.1; depth 32, 234 / 239 / 236.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="cache"><div class="wrap">
+<div class="st"><div>
+<h2>The write cache hides the platter, and a flush brings it back</h2>
+<p>With the write cache on, a write is acknowledged as soon as its data crosses the link. Dirty data piles up and is destaged later: the scheduler picks whichever dirty extent it can reach fastest, so random writes in the first 8 GiB cost about 1.5 ms of seek and settle and 0.2 ms of rotation each, not a full random access. The cache holds up to 3,600 extents or 66 MiB, the point where the drives' fill curves level off. Until it fills, the drive accepts one cached write every 0.45 ms or so, about 2,000 per second. A flush with one to three dirty extents costs about 3.2 ms. With more, the drive commits them all in one sequential journal write: 0.76 ms, plus 0.11 ms per extent, plus the data at 159 MiB/s. That is much faster than writing each extent home.</p>
+</div></div>
+<figure>
+<div class="key"><span><i style="background:var(--blue)"></i>sdf</span><span><i style="background:var(--green)"></i>sdg</span><span><i style="background:var(--amber)"></i>sdh</span><span><i style="background:var(--red)"></i>model</span></div>
+<div class="bars" id="wb"></div>
+<figcaption>4 KiB random writes in the CMR zones, in IOPS. Drive numbers are the average of 3 rounds of 40 s each, run on 9 Dec 2026. The model is measured the same way: a 3 s ramp, then a steady-state window. Dashed: the model before the 13 Dec recalibrations.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="validation"><div class="wrap">
+<div class="st"><div>
+<h2>Checked against 250 measured workloads</h2>
+<p>The fio matrix covers 5 read/write mixes × 5 block sizes × 5 queue depths, in both CMR and SMR zones. That is 250 cells, all simulated offline. A 34-cell subset was rerun inside a QEMU guest, against the device that paces completions in real time. Reads fit closely. SMR writes and mixed SMR cells are where the model misses most. The model runs each cell the way the hardware script did: a 1.5 s ramp, then 4 s measured, with no flush between cells. In SMR cells it also emulates the kernel's zone write plugging.</p>
+</div></div>
+<div class="cols">
+<figure>
+<div class="kf"><div><b>12.4%</b><span>median error, 250 offline cells (was 14.3%)</span></div><div><b>0.970</b><span>R² on log bandwidth (was 0.954)</span></div></div>
+<svg class="chart" id="cv1" role="img" aria-label="Scatter of model versus measured bandwidth for 250 offline cells."></svg>
+<figcaption>Total MiB/s, log scales; the diagonal is a perfect match. <span style="color:var(--blue)">Reads</span> have a median error of 8% (CMR) and 5% (SMR), <span style="color:var(--amber)">mixed</span> 13% (CMR) and 18% (SMR), <span style="color:var(--green)">writes</span> 7% (CMR) and 21% (SMR). Measured values are from the calibration drive. Two reruns on sdh and sdf differ from it by a median of 4–7% per cell, so errors below that are noise.</figcaption>
+</figure>
+<figure>
+<div class="kf"><div class="hl"><b>12.1%</b><span>median error, 34 cells in QEMU real time (was 6.8%)</span></div><div><b>0.980</b><span>R² on log bandwidth (was 0.984)</span></div></div>
+<svg class="chart" id="cv2" role="img" aria-label="Scatter of QEMU real-time device bandwidth versus measured bandwidth for 34 cells."></svg>
+<figcaption>Same axes. The guest ran fio against <code>scsi-hddsim</code>, and each point is compared with the same cell on the physical drive. Before each CMR cell, the guest replays the cell that preceded it on the drive, so the write cache starts in the same state. The median still rose, for two reasons. 4 KiB CMR writes at depth 32 run about twice as fast in real time as the same library gives offline, for a reason not yet found. And CMR reads of 64 KiB–1 MiB at depth 32 are 7–22% fast in every mode. All numbers come from <code>results/calibration</code> and <code>results/kvm</code> in the repo.</figcaption>
+</figure>
+</div>
+</div></section>
+
+<section class="band" id="qemu"><div class="wrap">
+<div class="st"><div>
+<h2>Two ways to run it in QEMU</h2>
+<p>Both devices share the same ZBC command layer and the same model, and differ only in what they do with the completion time.</p>
+</div></div>
+<div class="cols">
+<div><h3>Real time: <code>scsi-hddsim</code></h3><p>Each completion is held until the modelled time arrives on QEMU's virtual clock, so the guest sees the drive's latency and throughput. Use it to run unmodified software against a drive that behaves like the real one.</p></div>
+<div><h3>Fast: <code>scsi-hddsim-fast</code></h3><p>Data is served from host DRAM or an NVMe SSD at once. The model's clock jumps from event to event, adding up how long the drive would have been busy. Use it to compare designs quickly.</p></div>
+</div>
+<figure>
+<div class="lab">Fast mode with DRAM backing: wall-clock speed-up over the modelled drive time, per cell</div>
+<div class="bars" id="fb"></div>
+<figcaption>Speed-up for the 34 validation cells, median 3.3×. Deep-queue CMR reads gain most (6–7×). Four write-heavy cells run slower than the modelled drive (0.6–0.9×). The filesystem studies in the repo report up to 12.2×.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="recal"><div class="wrap">
+<div class="st"><div><h2>What the 13 Dec recalibrations changed</h2>
+<p>The model was refitted twice on 13 Dec 2026. The first pass used the three-drive runs; the second used new probes of the write cache, flush cost and queueing, plus two reruns of the 250-cell matrix. Each fix was fitted to measurements, then checked against everything else. "Before" is the model before both passes.</p></div></div>
+<div class="scroll"><table class="rc">
+<thead><tr><th>Measure, against the drives</th><th>Before</th><th>After</th><th>What changed</th></tr></thead>
+<tbody>
+<tr><td>32 uncached seek pairs, RMS error</td><td>1.07 ms</td><td><b>0.66 ms</b></td><td>New seek curve with a short-stroke regime, fitted with a 0.46 ms read decode</td></tr>
+<tr><td>CMR zone 0 ↔ 523 (drive 7.6 ms)</td><td>5.5 ms</td><td><b>8.1 ms</b></td><td>CMR zones run inward in order, no fold</td></tr>
+<tr><td>Full-stroke random read, depth 1</td><td>+7%</td><td><b>−1%</b></td><td>Seek curve</td></tr>
+<tr><td>Full-stroke random read, depth 32</td><td>+5%</td><td><b>−2.5%</b></td><td>Reads can be scheduled only 0.46 ms after they arrive</td></tr>
+<tr><td>4 KiB write + flush, CMR</td><td>+37%</td><td><b>0%</b></td><td>3.2 ms flush commit; a journal commit from 4 dirty extents</td></tr>
+<tr><td>Cached random writes, first 8 GiB of CMR</td><td>−18%</td><td><b>+5%</b></td><td>Cache of 3,600 extents / 66 MiB; 0.45 ms to accept each write; 0.5 ms settle</td></tr>
+<tr><td>Cached random writes, all 131 GiB of CMR</td><td>−52%</td><td><b>−7%</b></td><td>Same, plus the destage search covers 128 dirty zones, not 6</td></tr>
+<tr><td>250-cell matrix, median error</td><td>14.3%</td><td><b>12.4%</b></td><td>Log R² 0.954 → 0.970. Against the mean of three matrix runs: 15.0% → 14.4%</td></tr>
+<tr><td>…SMR writes only</td><td>34%</td><td><b>21%</b></td><td>The validator now emulates the kernel's zone write plugging and merging</td></tr>
+<tr><td>34 cells in QEMU real time, median error</td><td>6.8%</td><td>12.1%</td><td>Worse: 4 KiB CMR writes at depth 32 run about 2× fast in real time only, and deep CMR reads are 7–22% fast. Fast mode improved, 18.1% → 12.9%</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="band" id="gaps"><div class="wrap">
+<div class="st"><div><h2>Where it is still wrong</h2></div></div>
+<ul class="gaps">
+<li><b>CMR writes of 64–256 KiB at depth 1 are about 40% too fast in the matrix</b> (they were 1.6–2.1×). These cells follow 16 KiB writes at depth 64, so the drive spends the whole cell evicting thousands of small extents. The model goes through the same transition, but faster.</li>
+<li><b>Small SMR writes at depth 16–32 are now 24–37% too slow</b> (they were 1.3–3.1× too fast). The emulated host merges queued zone writes into 6–10 KiB commands, while the drives saw 12–20 KiB. The kernel holds zone writes back a little longer than the emulation does.</li>
+<li><b>Mixed SMR cells with 1 MiB blocks at depth are 20–60% too fast.</b>Pure 1 MiB SMR reads at depth 32 are 28% too fast. Moving the test to the drive's exact zones changed nothing.</li>
+<li><b>Some 50%-read SMR cells with 4–16 KiB blocks are 2–3× too slow.</b>The drive serves many of those reads in under 1 ms, from the region just written.</li>
+<li><b>The drive stalls for about 220 ms in mixed CMR cells at depth 1.</b>This happens only with 16–256 KiB blocks, and only after a write history with no flush or idle period. A clean-start probe showed none. The cause is unknown and the model doesn't reproduce it.</li>
+<li><b>QEMU real time is worse than before the recalibrations</b> (12.1% vs 6.8% median error). 4 KiB CMR writes at depth 32 run 1.6–2× faster in real time than the same library gives offline or in fast mode; the cause is not found yet. And deep-queue CMR reads of 64 KiB–1 MiB are 7–22% fast in every mode, a side effect of the refit that fixed full-stroke reads at depth 32.</li>
+<li><b>Depth-2 random reads are 11% slow</b> (86 vs 97.5 IOPS). Depths 1 and 4–32 are within 3%.</li>
+<li><b><code>head_profile=on</code> is overfit.</b>It reproduces the 31 calibration zones exactly but misses new zones by up to 22%. Keep the default for anything but replaying those exact zones.</li>
+<li><b>One firmware.</b>Calibrated on T240 (sdc, sdh). sdf and sdg run L4GMT10B and fit equally well for sequential speed and random reads. Their cached random writes are 6% slower than sdh's.</li>
+</ul>
+<p class="foot">Model: <code>libhddsim/hddsim.c</code>. The model-side numbers on this page came from running that code at full 52,156-zone geometry with the same access patterns as the measurements. Drive measurements: <code>results/hardware</code>, plus the 9 and 13 Dec 2026 runs in <code>results/hardware/three_disk</code>.</p>
+</div></section>
+
+<script>
+{
+const D={"seqDef":[[0,150.0],[130,141.9],[260,133.9],[390,141.8],[520,149.8],[523,150.0],[524,242.2],[530,242.2],[1000,240.8],[2500,236.4],[2768,236.6],[5000,238.0],[5013,237.9],[7258,226.2],[7500,225.0],[9503,214.5],[10000,212.0],[11748,211.2],[12500,211.0],[13992,210.3],[15000,210.0],[16237,209.4],[17500,209.0],[18482,208.3],[20000,207.4],[20727,207.0],[22500,206.0],[22972,205.6],[25000,204.4],[25217,203.1],[27461,189.4],[27500,189.2],[29706,175.8],[30000,174.0],[31951,169.3],[32500,168.0],[34196,163.9],[35000,162.0],[36441,159.1],[37500,157.1],[38686,154.8],[40000,152.2],[40930,148.7],[42500,142.7],[43175,140.0],[45000,133.1],[45420,132.4],[47500,129.5],[47665,129.3],[49910,126.1],[50000,126.0],[51500,118.2],[52150,114.8],[52155,114.8]],"seqHp":[[0,150.0],[130,141.9],[260,133.9],[390,141.8],[520,149.8],[523,150.0],[524,242.0],[530,240.5],[1000,239.7],[2500,232.0],[2768,203.9],[5000,241.8],[5013,227.1],[7258,223.5],[7500,196.4],[9503,232.7],[10000,210.7],[11748,228.8],[12500,213.4],[13992,202.2],[15000,178.1],[16237,205.1],[17500,211.5],[18482,220.1],[20000,181.0],[20727,168.4],[22500,206.3],[22972,204.9],[25000,205.4],[25217,192.5],[27461,190.1],[27500,194.5],[29706,157.2],[30000,170.3],[31951,147.6],[32500,176.8],[34196,172.7],[35000,160.1],[36441,138.3],[37500,163.3],[38686,166.2],[40000,152.1],[40930,160.2],[42500,151.8],[43175,149.8],[45000,133.6],[45420,117.6],[47500,130.1],[47665,130.2],[49910,134.9],[50000,126.4],[51500,113.7],[52150,116.1],[52155,119.6]],"z24":[524,2768,5013,7258,9503,11748,13992,16237,18482,20727,22972,25217,27461,29706,31951,34196,36441,38686,40930,43175,45420,47665,49910,52155],"disks":{"sdf":[239.9,243.1,241.3,225.9,228.4,211.0,225.0,216.9,217.7,209.5,196.8,188.4,180.3,180.8,187.8,169.6,162.8,148.1,151.4,133.3,138.7,127.2,115.6,110.5],"sdg":[241.1,242.2,219.9,239.9,242.4,219.4,219.7,205.3,214.8,216.0,185.0,193.9,193.4,178.0,180.2,163.8,157.5,165.8,140.9,135.3,136.8,134.2,123.4,105.7],"sdh":[239.3,238.6,234.9,227.8,229.4,225.6,217.1,216.0,211.9,210.2,209.2,180.0,169.6,156.2,166.6,167.2,176.9,153.0,156.5,149.4,136.8,127.3,128.6,110.0]},"sdc":[[0,150.1],[130,144.8],[260,133.8],[390,139.1],[520,143.2],[523,148.6],[524,242.2],[530,240.4],[1000,238.5],[2500,233.1],[5000,242.3],[7500,197.2],[10000,210.7],[12500,213.6],[15000,177.8],[17500,212.1],[20000,179.8],[22500,206.4],[25000,206.4],[27500,194.7],[30000,170.8],[32500,177.5],[35000,160.2],[37500,163.6],[40000,152.2],[42500,151.5],[45000,133.1],[47500,130.3],[50000,126.0],[51500,113.9],[52150,116.0]],"seek":[["smr_od_to_z",524,524,5.79,5.53,0.85,4.2],["smr_od_to_z",524,530,2.91,5.78,0.95,4.34],["smr_od_to_z",524,1000,8.34,6.66,1.98,4.19],["smr_od_to_z",524,2500,7.68,8.01,3.2,4.32],["smr_od_to_z",524,5000,8.68,8.62,3.96,4.18],["smr_od_to_z",524,7500,9.38,9.51,4.52,4.5],["smr_od_to_z",524,10000,10.29,9.8,5.05,4.26],["smr_od_to_z",524,12500,10.41,10.44,5.56,4.4],["smr_od_to_z",524,15000,10.97,10.97,6.06,4.42],["smr_od_to_z",524,17500,11.84,11.34,6.56,4.3],["smr_od_to_z",524,20000,11.71,11.87,7.05,4.32],["smr_od_to_z",524,22500,12.62,12.48,7.55,4.44],["smr_od_to_z",524,25000,13.16,12.68,8.06,4.13],["smr_od_to_z",524,27500,13.04,13.55,8.57,4.5],["smr_od_to_z",524,30000,13.77,13.9,9.08,4.32],["smr_od_to_z",524,35000,15.05,15.02,10.16,4.37],["smr_od_to_z",524,40000,16.41,16.14,11.29,4.35],["smr_od_to_z",524,45000,17.69,17.25,12.52,4.24],["smr_od_to_z",524,50000,18.29,18.62,13.87,4.26],["smr_od_to_z",524,52150,18.68,19.29,14.51,4.28],["xray_pair",0,260,6.76,7.26,2.5,4.26],["xray_pair",0,523,7.62,8.09,3.19,4.41],["xray_pair",260,523,6.9,7.4,2.5,4.41],["xray_pair",0,524,15.69,15.89,10.96,4.45],["xray_pair",260,524,15.95,15.81,11.11,4.2],["xray_pair",523,524,15.81,16.05,11.26,4.29],["xray_pair",0,25000,11.6,11.46,6.66,4.3],["xray_pair",260,25000,11.8,11.62,6.82,4.31],["xray_pair",523,25000,12.11,11.66,6.99,4.18],["xray_pair",0,52150,12.3,12.4,7.55,4.36],["xray_pair",260,52150,12.18,12.14,7.39,4.25],["xray_pair",523,52150,12.24,12.08,7.22,4.35],["xray_pair",25000,52150,15.15,15.18,10.5,4.19]],"qd":[[1,82.5,7.33,4.3],[2,86.4,7.2,4.35],[4,115.2,5.59,3.06],[8,145.5,4.45,2.4],[16,183.4,3.52,1.91],[32,230.4,2.8,1.52]],"cmr":{"wce_qd1":[584.7,463.9],"wce_qd32":[584.5,465.3],"wce_full_qd1":[524.0,271.1],"flush_each":[103.7,141.9]},"mat":[["pmr",100,"4k",1,0.65,0.694],["pmr",100,"4k",4,1.236,1.22],["pmr",100,"4k",16,1.905,2.112],["pmr",100,"4k",32,2.192,2.407],["pmr",100,"4k",64,2.21,2.458],["pmr",100,"16k",1,2.577,2.578],["pmr",100,"16k",4,4.767,4.848],["pmr",100,"16k",16,7.045,8.023],["pmr",100,"16k",32,8.127,9.141],["pmr",100,"16k",64,8.467,9.137],["pmr",100,"64k",1,9.763,9.984],["pmr",100,"64k",4,16.829,17.219],["pmr",100,"64k",16,24.128,27.266],["pmr",100,"64k",32,26.532,30.219],["pmr",100,"64k",64,27.656,30.203],["pmr",100,"256k",1,32.357,33.5],["pmr",100,"256k",4,48.423,49.75],["pmr",100,"256k",16,59.765,65.938],["pmr",100,"256k",32,67.354,73.0],["pmr",100,"256k",64,69.298,70.625],["pmr",100,"1024k",1,77.287,81.0],["pmr",100,"1024k",4,97.621,105.25],["pmr",100,"1024k",16,95.307,117.75],["pmr",100,"1024k",32,97.312,119.0],["pmr",100,"1024k",64,108.837,120.0],["pmr",70,"4k",1,0.794,0.934],["pmr",70,"4k",4,1.589,1.822],["pmr",70,"4k",16,2.428,2.892],["pmr",70,"4k",32,2.833,3.471],["pmr",70,"4k",64,2.733,2.425],["pmr",70,"16k",1,2.531,3.176],["pmr",70,"16k",4,6.383,6.941],["pmr",70,"16k",16,9.478,11.488],["pmr",70,"16k",32,8.695,11.211],["pmr",70,"16k",64,8.639,9.176],["pmr",70,"64k",1,5.892,11.766],["pmr",70,"64k",4,19.827,24.828],["pmr",70,"64k",16,24.595,26.281],["pmr",70,"64k",32,24.108,28.484],["pmr",70,"64k",64,25.777,28.766],["pmr",70,"256k",1,14.849,42.875],["pmr",70,"256k",4,53.161,65.438],["pmr",70,"256k",16,62.606,70.562],["pmr",70,"256k",32,68.664,73.938],["pmr",70,"256k",64,69.693,75.938],["pmr",70,"1024k",1,67.066,84.25],["pmr",70,"1024k",4,103.175,110.0],["pmr",70,"1024k",16,104.626,117.25],["pmr",70,"1024k",32,100.023,120.5],["pmr",70,"1024k",64,112.993,122.25],["pmr",50,"4k",1,1.034,1.235],["pmr",50,"4k",4,2.33,2.421],["pmr",50,"4k",16,3.083,2.67],["pmr",50,"4k",32,2.404,2.359],["pmr",50,"4k",64,2.464,2.387],["pmr",50,"16k",1,2.45,4.164],["pmr",50,"16k",4,7.97,9.785],["pmr",50,"16k",16,9.294,8.539],["pmr",50,"16k",32,8.089,9.172],["pmr",50,"16k",64,7.771,9.102],["pmr",50,"64k",1,5.987,15.562],["pmr",50,"64k",4,20.31,22.812],["pmr",50,"64k",16,23.61,26.422],["pmr",50,"64k",32,22.146,28.797],["pmr",50,"64k",64,21.437,29.281],["pmr",50,"256k",1,23.119,46.188],["pmr",50,"256k",4,52.827,65.75],["pmr",50,"256k",16,63.304,71.062],["pmr",50,"256k",32,60.493,73.562],["pmr",50,"256k",64,62.877,74.875],["pmr",50,"1024k",1,78.691,87.25],["pmr",50,"1024k",4,96.54,111.5],["pmr",50,"1024k",16,102.748,117.0],["pmr",50,"1024k",32,96.507,117.75],["pmr",50,"1024k",64,105.619,118.5],["pmr",30,"4k",1,1.431,1.825],["pmr",30,"4k",4,2.738,2.899],["pmr",30,"4k",16,2.466,2.21],["pmr",30,"4k",32,2.358,2.302],["pmr",30,"4k",64,2.321,2.294],["pmr",30,"16k",1,3.874,6.305],["pmr",30,"16k",4,7.845,7.988],["pmr",30,"16k",16,9.315,8.582],["pmr",30,"16k",32,8.214,8.934],["pmr",30,"16k",64,8.245,9.008],["pmr",30,"64k",1,8.915,18.016],["pmr",30,"64k",4,24.098,22.625],["pmr",30,"64k",16,21.484,27.109],["pmr",30,"64k",32,26.836,28.078],["pmr",30,"64k",64,25.847,29.047],["pmr",30,"256k",1,33.387,57.75],["pmr",30,"256k",4,61.758,66.0],["pmr",30,"256k",16,65.84,70.25],["pmr",30,"256k",32,62.053,72.562],["pmr",30,"256k",64,63.104,72.312],["pmr",30,"1024k",1,83.229,91.0],["pmr",30,"1024k",4,100.319,112.5],["pmr",30,"1024k",16,106.053,117.0],["pmr",30,"1024k",32,100.577,117.5],["pmr",30,"1024k",64,108.077,114.75],["pmr",0,"4k",1,3.371,2.844],["pmr",0,"4k",4,2.352,2.278],["pmr",0,"4k",16,2.248,2.273],["pmr",0,"4k",32,2.067,2.268],["pmr",0,"4k",64,2.206,2.265],["pmr",0,"16k",1,7.381,8.785],["pmr",0,"16k",4,8.708,8.762],["pmr",0,"16k",16,8.6,8.609],["pmr",0,"16k",32,8.826,8.496],["pmr",0,"16k",64,8.148,8.422],["pmr",0,"64k",1,11.507,17.953],["pmr",0,"64k",4,18.966,25.484],["pmr",0,"64k",16,22.086,27.078],["pmr",0,"64k",32,24.076,28.0],["pmr",0,"64k",64,25.707,28.75],["pmr",0,"256k",1,42.78,61.5],["pmr",0,"256k",4,56.359,67.062],["pmr",0,"256k",16,57.366,70.062],["pmr",0,"256k",32,66.963,71.188],["pmr",0,"256k",64,66.458,70.375],["pmr",0,"1024k",1,105.736,110.0],["pmr",0,"1024k",4,103.992,118.25],["pmr",0,"1024k",16,111.031,118.25],["pmr",0,"1024k",32,114.359,118.0],["pmr",0,"1024k",64,121.609,119.25],["smr",100,"4k",1,0.746,0.682],["smr",100,"4k",4,1.406,1.375],["smr",100,"4k",16,2.247,2.31],["smr",100,"4k",32,2.723,2.697],["smr",100,"4k",64,2.738,2.674],["smr",100,"16k",1,2.982,2.637],["smr",100,"16k",4,5.333,5.199],["smr",100,"16k",16,8.564,9.012],["smr",100,"16k",32,10.047,10.359],["smr",100,"16k",64,10.384,10.461],["smr",100,"64k",1,11.676,10.375],["smr",100,"64k",4,21.477,19.0],["smr",100,"64k",16,31.874,31.312],["smr",100,"64k",32,38.119,36.391],["smr",100,"64k",64,39.396,35.859],["smr",100,"256k",1,43.177,37.25],["smr",100,"256k",4,67.747,59.062],["smr",100,"256k",16,90.892,90.375],["smr",100,"256k",32,96.451,100.625],["smr",100,"256k",64,100.035,97.25],["smr",100,"1024k",1,111.444,105.0],["smr",100,"1024k",4,145.72,131.0],["smr",100,"1024k",16,162.451,168.0],["smr",100,"1024k",32,141.534,181.75],["smr",100,"1024k",64,154.748,178.25],["smr",70,"4k",1,0.97,0.949],["smr",70,"4k",4,1.887,1.884],["smr",70,"4k",16,3.083,3.286],["smr",70,"4k",32,3.629,3.915],["smr",70,"4k",64,3.821,3.75],["smr",70,"16k",1,3.769,3.828],["smr",70,"16k",4,7.548,7.223],["smr",70,"16k",16,12.338,13.141],["smr",70,"16k",32,12.744,15.098],["smr",70,"16k",64,13.9,15.371],["smr",70,"64k",1,14.29,14.75],["smr",70,"64k",4,28.555,26.672],["smr",70,"64k",16,41.265,45.266],["smr",70,"64k",32,45.315,50.938],["smr",70,"64k",64,47.581,51.344],["smr",70,"256k",1,48.927,49.75],["smr",70,"256k",4,75.049,78.75],["smr",70,"256k",16,96.232,112.062],["smr",70,"256k",32,139.442,118.188],["smr",70,"256k",64,163.368,120.0],["smr",70,"1024k",1,124.844,114.75],["smr",70,"1024k",4,138.24,155.5],["smr",70,"1024k",16,145.258,174.75],["smr",70,"1024k",32,130.124,209.75],["smr",70,"1024k",64,136.012,220.0],["smr",50,"4k",1,1.302,1.278],["smr",50,"4k",4,3.899,2.754],["smr",50,"4k",16,9.482,4.638],["smr",50,"4k",32,11.439,5.655],["smr",50,"4k",64,16.378,5.571],["smr",50,"16k",1,14.558,5.148],["smr",50,"16k",4,28.14,10.387],["smr",50,"16k",16,25.643,18.812],["smr",50,"16k",32,24.465,21.5],["smr",50,"16k",64,25.887,21.844],["smr",50,"64k",1,27.615,18.641],["smr",50,"64k",4,47.334,35.469],["smr",50,"64k",16,46.108,56.406],["smr",50,"64k",32,48.447,64.0],["smr",50,"64k",64,55.053,61.734],["smr",50,"256k",1,52.862,58.625],["smr",50,"256k",4,90.711,98.312],["smr",50,"256k",16,159.719,124.062],["smr",50,"256k",32,117.845,128.062],["smr",50,"256k",64,103.32,132.5],["smr",50,"1024k",1,98.951,123.75],["smr",50,"1024k",4,133.847,187.25],["smr",50,"1024k",16,171.085,180.0],["smr",50,"1024k",32,147.832,194.25],["smr",50,"1024k",64,139.555,191.5],["smr",30,"4k",1,1.88,2.028],["smr",30,"4k",4,3.944,4.241],["smr",30,"4k",16,6.292,7.432],["smr",30,"4k",32,6.587,8.937],["smr",30,"4k",64,8.313,9.069],["smr",30,"16k",1,7.514,7.457],["smr",30,"16k",4,15.679,16.48],["smr",30,"16k",16,21.743,28.355],["smr",30,"16k",32,21.032,31.695],["smr",30,"16k",64,31.157,31.977],["smr",30,"64k",1,56.158,25.703],["smr",30,"64k",4,76.878,53.297],["smr",30,"64k",16,61.067,85.75],["smr",30,"64k",32,53.703,92.328],["smr",30,"64k",64,64.751,86.844],["smr",30,"256k",1,60.597,76.5],["smr",30,"256k",4,131.006,129.625],["smr",30,"256k",16,127.554,138.188],["smr",30,"256k",32,117.286,148.125],["smr",30,"256k",64,124.508,151.25],["smr",30,"1024k",1,115.471,145.25],["smr",30,"1024k",4,139.644,176.25],["smr",30,"1024k",16,151.03,182.25],["smr",30,"1024k",32,168.588,195.75],["smr",30,"1024k",64,144.806,192.0],["smr",0,"4k",1,7.098,7.85],["smr",0,"4k",4,13.229,8.843],["smr",0,"4k",16,21.917,13.23],["smr",0,"4k",32,31.098,21.995],["smr",0,"4k",64,53.791,40.904],["smr",0,"16k",1,23.701,30.02],["smr",0,"16k",4,39.096,33.555],["smr",0,"16k",16,76.216,49.496],["smr",0,"16k",32,108.614,77.707],["smr",0,"16k",64,149.756,131.832],["smr",0,"64k",1,84.166,102.109],["smr",0,"64k",4,129.701,112.125],["smr",0,"64k",16,151.639,153.344],["smr",0,"64k",32,146.41,170.359],["smr",0,"64k",64,147.524,171.047],["smr",0,"256k",1,137.914,170.375],["smr",0,"256k",4,145.706,169.875],["smr",0,"256k",16,150.611,170.688],["smr",0,"256k",32,139.018,168.25],["smr",0,"256k",64,142.607,171.188],["smr",0,"1024k",1,100.924,172.25],["smr",0,"1024k",4,130.467,169.0],["smr",0,"1024k",16,137.068,173.25],["smr",0,"1024k",32,145.165,171.0],["smr",0,"1024k",64,143.507,181.5]],"kvm":[["pmr",100,"4k",1,0.65,0.645,0.522,2620.86,893.08],["pmr",100,"4k",16,1.905,2.034,1.858,2943.555,1755.35],["pmr",100,"4k",32,2.192,2.293,2.045,2674.782,443.93],["pmr",100,"4k",64,2.21,2.275,2.025,2699.99,529.37],["pmr",100,"64k",32,26.532,30.142,26.652,2814.098,492.49],["pmr",100,"256k",1,32.357,33.3,29.045,2754.333,657.24],["pmr",100,"256k",32,67.354,72.029,63.929,3128.454,459.9],["pmr",100,"1024k",32,97.312,118.203,105.611,3029.977,424.32],["pmr",50,"4k",1,1.034,1.174,0.946,1445.1109999999999,696.65],["pmr",50,"4k",32,2.404,4.808,2.361,2316.133999999991,516.25],["pmr",50,"64k",16,23.61,31.431,35.324,2123.2110000000002,1553.3],["pmr",50,"256k",32,60.493,72.188,81.316,2459.535,457.31],["pmr",0,"4k",1,3.371,4.209,2.736,499.74300000000017,692.84],["pmr",0,"4k",32,2.067,3.775,2.337,2339.655000000006,502.39],["pmr",0,"64k",32,24.076,32.094,57.115,1313.151,473.98],["pmr",0,"256k",32,66.963,74.092,90.255,2215.951,468.9],["pmr",0,"1024k",32,114.359,116.193,125.25,2554.8959999999997,449.39],["smr",100,"4k",1,0.746,0.715,0.623,2196.19,752.33],["smr",100,"4k",16,2.247,2.464,2.107,2595.299,1781.49],["smr",100,"4k",32,2.723,2.869,2.415,2264.442,534.48],["smr",100,"4k",64,2.738,2.916,2.422,2258.323,547.93],["smr",100,"64k",32,38.119,39.222,33.018,2271.471,462.83],["smr",100,"256k",1,43.177,37.283,34.514,2317.871,652.81],["smr",100,"256k",32,96.451,106.762,87.758,2278.989,444.34],["smr",100,"1024k",32,141.534,227.57,175.221,1826.268,397.99],["smr",50,"4k",1,1.302,1.278,1.092,1252.166,681.75],["smr",50,"4k",32,11.439,5.701,4.586,1192.467,683.83],["smr",50,"64k",16,46.108,61.078,51.995,1442.459,1535.06],["smr",50,"256k",32,117.845,133.922,129.12,1548.95,654.58],["smr",0,"4k",1,7.098,6.729,5.723,2047.773,3342.72],["smr",0,"4k",32,31.098,31.148,23.345,1003.96,1577.74],["smr",0,"64k",32,146.41,188.801,145.658,858.174,793.05],["smr",0,"256k",32,139.018,171.689,164.722,1214.168,663.8],["smr",0,"1024k",32,145.165,187.104,180.499,1772.863,574.38]]};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RHO=.47,CYL=550000,TREV=8.333333;
+const KN=[[524,242.24],[2500,236.5],[5000,238],[10000,212],[17500,209],[25000,204.5],[30000,174],[35000,162],[40000,152.22],[45000,133.09],[50000,126],[52155,114.8]];
+const uOf=z=>{if(z<524)return .656+(.684-.656)*z/523;const f=(z-524)/51631;return(1-Math.sqrt(1-(1-RHO*RHO)*f))/(1-RHO)};
+const bwOf=z=>{if(z<524)return 133.81+(150.06-133.81)*Math.abs((z-261.5)/261.5);for(let i=0;i<KN.length-1;i++){if(z<=KN[i+1][0]){const t=(z-KN[i][0])/(KN[i+1][0]-KN[i][0]);return KN[i][1]+t*(KN[i+1][1]-KN[i][1])}}return 114.8};
+const seekMs=(a,b,w)=>{const dc=Math.abs(Math.floor(uOf(a)*CYL)-Math.floor(uOf(b)*CYL));let ms=0;if(dc>0){const du=dc/CYL;const L=x=>2.41+4.03*Math.sqrt(x)+8.07*x;ms=du<.034?.82+(L(.034)-.82)*Math.sqrt(du/.034):L(du)}if(a!==b&&ms<.65)ms=.65;if(w&&(dc>0||a!==b))ms+=.5;return ms};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const st={zf:524,zt:523,sz:4096,op:'r',ang:200};
+const fmt=(v,d=2)=>v.toFixed(d);
+const zdesc=z=>z<524?`CMR, ${fmt(uOf(z)*100,0)}% of stroke, ${fmt(bwOf(z),0)} MiB/s`:`SMR, ${fmt(uOf(z)*100,0)}% of stroke, ${fmt(bwOf(z),0)} MiB/s`;
+
+function calc(){
+  const {zf,zt,sz,op,ang}=st, w=op!=='r';
+  const sk=seekMs(zf,zt,w);
+  const skDeg=(sk/TREV*360)%360;
+  let wd=((ang-skDeg)%360+360)%360;
+  if((sk>0)&&wd/360*TREV<.16)wd+=360;
+  const rot=wd/360*TREV;
+  const bw=bwOf(zt)*(w?(zt<524?.985:.973):1);
+  const xf=sz/(bw*1048576)*1000;
+  const tail=Math.min(sz,4096)/(530*1048576)*1000+.004;
+  const dma=sz/(512*1048576)*1000;
+  const avgRot=TREV/2;
+  if(op==='r')return{sk,rot,xf,ovh:tail+.46,tot:.46+sk+rot+xf+tail,avg:.46+sk+avgRot+xf+tail,wd};
+  if(op==='ws')return{sk,rot,xf,ovh:.032+dma+3.2,tot:dma+sk+rot+xf+.032+3.2,avg:dma+sk+avgRot+xf+.032+3.2,wd};
+  const ack=dma+.032+(zt>=524&&zf!==zt?.475:0);
+  return{sk,rot,xf,ovh:ack,tot:ack,avg:ack,wd,cached:true};
+}
+
+function drawPlatter(r){
+  const s=$('#plat'),C=210,RO=196,RI=RO*RHO,rr=u=>RO-u*(RO-RI);
+  const rf=rr(uOf(st.zf)),rt=rr(uOf(st.zt));
+  const hx=C,hyF=C-rf,hyT=C-rt;
+  const a=(-90-Math.min(r.wd,359.5))*Math.PI/180;
+  const sx=C+rt*Math.cos(a),sy=C+rt*Math.sin(a);
+  const large=r.wd%360>180?1:0;
+  let tracks='';for(let i=1;i<9;i++){const u=i/9;tracks+=`<circle cx="${C}" cy="${C}" r="${rr(u)}" fill="none" stroke="currentColor" stroke-opacity=".08"/>`}
+  const pmr0=rr(.656),pmr1=rr(.684);
+  const loops=r.wd>=360?`<text x="${C}" y="${C+RI+46}" text-anchor="middle" font-size="13" fill="currentColor">+1 full turn: sector was just missed</text>`:'';
+  s.innerHTML=`<defs><radialGradient id="pg" cx="40%" cy="35%" r="75%"><stop offset="0" stop-color="var(--plat1)"/><stop offset="1" stop-color="var(--plat2)"/></radialGradient>
+  <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--amber)"/></marker>
+  <marker id="ab" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue)"/></marker></defs>
+  <ellipse cx="${C+6}" cy="${C+10}" rx="${RO}" ry="${RO}" fill="#000" opacity=".12"/>
+  <circle cx="${C}" cy="${C}" r="${RO}" fill="url(#pg)" stroke="currentColor" stroke-opacity=".25"/>
+  ${tracks}
+  <circle cx="${C}" cy="${C}" r="${(pmr0+pmr1)/2}" fill="none" stroke="var(--amber)" stroke-width="${pmr0-pmr1}" opacity=".55"/>
+  <circle cx="${C}" cy="${C}" r="${RI}" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-dasharray="3 4"/>
+  <circle cx="${C}" cy="${C}" r="34" fill="var(--plat2)" stroke="currentColor" stroke-opacity=".35"/><circle cx="${C}" cy="${C}" r="10" fill="currentColor" opacity=".5"/>
+  <path d="M ${sx} ${sy} A ${rt} ${rt} 0 ${large} 1 ${hx} ${hyT}" fill="none" stroke="var(--amber)" stroke-width="7" stroke-linecap="round" marker-end="url(#ah)" ${r.cached?'opacity=".35"':''}/>
+  <line x1="${hx}" y1="${hyF}" x2="${hx}" y2="${hyT}" stroke="var(--blue)" stroke-width="5" marker-end="${Math.abs(hyF-hyT)>8?'url(#ab)':''}" ${r.cached?'opacity=".35"':''}/>
+  <circle cx="${hx}" cy="${hyF}" r="7" fill="var(--bg)" stroke="var(--blue)" stroke-width="3"/>
+  <circle cx="${sx}" cy="${sy}" r="7" fill="var(--red)" stroke="var(--bg)" stroke-width="2"/>
+  <path d="M 404 30 L ${hx+8} ${hyT-4}" stroke="currentColor" stroke-width="9" stroke-linecap="round" opacity=".85"/>
+  <circle cx="404" cy="30" r="13" fill="var(--bg)" stroke="currentColor" stroke-width="4"/>
+  <rect x="${hx-7}" y="${hyT-7}" width="14" height="14" rx="2" fill="currentColor"/>
+  <g font-size="13" fill="currentColor">
+  <text x="${C+RO*.71+6}" y="${C+RO*.71+4}" >outer edge</text>
+  <text x="${C}" y="${C+RI-8}" text-anchor="middle" fill="var(--mute)">inner edge</text>
+  <text x="${C-pmr0*.78}" y="${C+pmr0*.62+18}" text-anchor="middle">CMR zones</text>
+  <text x="${sx+(sx<C?12:-12)}" y="${sy+(sy>C?-12:20)}" text-anchor="${sx<C?'start':'end'}" font-weight="800" fill="var(--red)">target sector</text>
+  <text x="${hx-12}" y="${hyF+5}" text-anchor="end" fill="var(--blue)" font-weight="600">start</text>
+  <text x="28" y="404">spins clockwise, 8.33 ms a turn</text>
+  </g>${loops}`;
+}
+
+function render(){
+  const r=calc();
+  $('#zfv').textContent=`Zone ${st.zf}`;$('#zfd').textContent=zdesc(st.zf);
+  $('#ztv').textContent=`Zone ${st.zt}`;$('#ztd').textContent=zdesc(st.zt);
+  $('#angd').textContent=`${st.ang}° behind the head at the start`;
+  $('#tot').textContent=r.tot<1?fmt(r.tot,3):fmt(r.tot,2);
+  $('#avg').textContent=r.cached?'host sees this; the platter work happens later':`average over all angles: ${fmt(r.avg,2)} ms`;
+  const P=r.cached?[['Link + ack',r.ovh,'var(--red)']]:[['Seek'+(st.op==='ws'?' + settle':''),r.sk,'var(--blue)'],['Rotation',r.rot,'var(--amber)'],['Transfer',r.xf,'var(--green)'],[st.op==='ws'?'Link + flush commit':'Decode + link',r.ovh,'currentColor']];
+  const tot=P.reduce((a,p)=>a+p[1],0)||1;
+  $('#sb').innerHTML=P.map(p=>`<span style="flex:0 0 ${p[1]/tot*100}%;background:${p[2]}"></span>`).join('');
+  $('#pt').innerHTML=P.map(p=>`<div style="border-color:${p[2]}">${esc(p[0])}<b>${fmt(p[1],p[1]<.1?3:2)} ms</b></div>`).join('')+(r.cached?`<div style="border-color:var(--mute)">Deferred platter work<b>${fmt(r.sk+r.rot+r.xf,2)} ms</b></div>`:'');
+  const nt={r:'The drive decodes the read (about 0.46 ms) before it can schedule it. Data then streams to the host while the platter turns; only the last 4 KiB crosses the link after the head finishes.',
+    wc:'With the cache on, the drive acknowledges once the data crosses the link (plus about 0.5 ms when the write moves to a different SMR zone). Seeking, rotating and writing happen later, usually merged with nearby dirty data.',
+    ws:'A write that must reach the platter pays the link transfer, then seek plus 0.5 ms settle, rotation and the write itself, then about 3.2 ms for the drive to commit the flush.'};
+  $('#nt').textContent=nt[st.op];
+  drawPlatter(r);
+}
+for(const id of ['zf','zt','ang']){const el=$('#'+id);el.addEventListener('input',()=>{st[id]=+el.value;render()})}
+for(const b of document.querySelectorAll('button[data-z]'))b.addEventListener('click',()=>{const id=b.dataset.z;st[id]=+b.dataset.v;$('#'+id).value=st[id];render()});
+for(const g of ['sz','op'])for(const b of document.querySelectorAll(`#${g} button`))b.addEventListener('click',()=>{for(const x of document.querySelectorAll(`#${g} button`))x.setAttribute('aria-pressed',x===b);st[g]=g==='sz'?+b.dataset.v:b.dataset.v;render()});
+$('#spin').addEventListener('click',()=>{st.ang=Math.floor(Math.random()*360);$('#ang').value=st.ang;render()});
+render();
+
+/* ---------- charts ---------- */
+function chart(svg,o){
+  const W=svg.clientWidth||600,H=o.h||Math.max(260,Math.min(400,W*.55)),m={l:52,r:16,t:14,b:44};
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.style.height=H+'px';
+  const tx=v=>{const a=o.x;if(a.log){return m.l+(Math.log10(v)-Math.log10(a.min))/(Math.log10(a.max)-Math.log10(a.min))*(W-m.l-m.r)}return m.l+(v-a.min)/(a.max-a.min)*(W-m.l-m.r)};
+  const ty=v=>{const a=o.y;if(a.log){return H-m.b-(Math.log10(v)-Math.log10(a.min))/(Math.log10(a.max)-Math.log10(a.min))*(H-m.t-m.b)}return H-m.b-(v-a.min)/(a.max-a.min)*(H-m.t-m.b)};
+  let g='';
+  for(const v of o.y.ticks){g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${ty(v)}" y2="${ty(v)}" stroke="currentColor" stroke-opacity=".1"/><text x="${m.l-8}" y="${ty(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${v}</text>`}
+  for(const v of o.x.ticks){const lab=o.x.fmt?o.x.fmt(v):v;g+=`<line x1="${tx(v)}" x2="${tx(v)}" y1="${H-m.b}" y2="${H-m.b+5}" stroke="currentColor" stroke-opacity=".4"/><text x="${tx(v)}" y="${H-m.b+19}" text-anchor="middle" font-size="12" fill="var(--mute)">${lab}</text>`}
+  g+=`<text x="${(m.l+W-m.r)/2}" y="${H-6}" text-anchor="middle" font-size="13" fill="currentColor">${esc(o.x.label)}</text>`;
+  g+=`<text transform="translate(14 ${(m.t+H-m.b)/2}) rotate(-90)" text-anchor="middle" font-size="13" fill="currentColor">${esc(o.y.label)}</text>`;
+  for(const L of o.layers){
+    if(L.kind==='area'){g+=`<path d="M${L.top.map(p=>tx(p[0])+' '+ty(p[1])).join('L')}L${L.bot.slice().reverse().map(p=>tx(p[0])+' '+ty(p[1])).join('L')}Z" fill="${L.color}" opacity="${L.op||.35}"/>`}
+    if(L.kind==='line'){g+=`<polyline points="${L.pts.map(p=>tx(p[0])+','+ty(p[1])).join(' ')}" fill="none" stroke="${L.color}" stroke-width="${L.w||2.5}" ${L.dash?`stroke-dasharray="${L.dash}"`:''} stroke-linejoin="round"/>`}
+    if(L.kind==='dots'){for(const p of L.pts)g+=L.sq?`<rect x="${tx(p[0])-4}" y="${ty(p[1])-4}" width="8" height="8" fill="none" stroke="${L.color}" stroke-width="2"/>`:`<circle cx="${tx(p[0])}" cy="${ty(p[1])}" r="${L.r||4}" fill="${L.hollow?'none':L.color}" stroke="${L.hollow?L.color:'var(--bg)'}" stroke-width="${L.hollow?1.8:1}" ${L.op?`opacity="${L.op}"`:''}/>`}
+    if(L.kind==='label'){g+=`<text x="${tx(L.x)+(L.dx||0)}" y="${ty(L.y)+(L.dy||0)}" text-anchor="${L.anchor||'start'}" font-size="13" font-weight="${L.bold?800:600}" fill="${L.color||'currentColor'}">${esc(L.text)}</text>`}
+  }
+  svg.innerHTML=g;
+}
+const tz=v=>v===0?'0':v>=1000?(v/1000)+'k':v;
+function drawZ(){
+  const sm=D.seqDef.filter(p=>p[0]>=524), pm=D.seqDef.filter(p=>p[0]<524), hp=D.seqHp.filter(p=>p[0]>=524);
+  const ds=k=>D.z24.map((z,i)=>[z,D.disks[k][i]]);
+  chart($('#cz'),{x:{min:0,max:52155,ticks:[0,10000,20000,30000,40000,50000],fmt:tz,label:'Zone number (address order)'},y:{min:100,max:260,ticks:[100,140,180,220,260],label:'MiB/s'},
+   layers:[{kind:'line',pts:hp,color:'currentColor',w:1.2,dash:'4 4'},{kind:'line',pts:sm,color:'var(--red)',w:4},{kind:'line',pts:pm,color:'var(--red)',w:4},
+   {kind:'dots',pts:D.sdc,color:'currentColor',hollow:true,r:5},{kind:'dots',pts:ds('sdf'),color:'var(--blue)'},{kind:'dots',pts:ds('sdg'),color:'var(--green)'},{kind:'dots',pts:ds('sdh'),color:'var(--amber)'},
+   {kind:'label',x:33000,y:246,text:'red line: model, default',color:'var(--red)',bold:true},{kind:'label',x:1200,y:122,text:'CMR zones',color:'currentColor'},{kind:'label',x:33000,y:232,text:'dashed: head_profile=on',color:'currentColor'}]});
+}
+function drawS(){
+  const U=z=>uOf(z), od=D.seek.filter(s=>s[0]==='smr_od_to_z').map(s=>({x:Math.abs(U(s[2])-U(524)),m:s[3],mo:s[4],sk:s[5],rot:s[6]})).sort((a,b)=>a.x-b.x);
+  chart($('#cs'),{x:{min:0,max:1,ticks:[0,.25,.5,.75,1],fmt:v=>Math.round(v*100)+'%',label:'Seek distance, share of full stroke'},y:{min:0,max:20,ticks:[0,5,10,15,20],label:'ms per read'},
+   layers:[{kind:'area',top:od.map(p=>[p.x,p.sk]),bot:od.map(p=>[p.x,0]),color:'var(--blue)',op:.35},{kind:'area',top:od.map(p=>[p.x,p.sk+p.rot]),bot:od.map(p=>[p.x,p.sk]),color:'var(--amber)',op:.45},
+   {kind:'line',pts:od.map(p=>[p.x,p.mo]),color:'var(--red)',w:3},{kind:'dots',pts:od.map(p=>[p.x,p.m]),color:'currentColor',r:4.5},
+   {kind:'label',x:.55,y:3.2,text:'seek',color:'var(--blue)',bold:true},{kind:'label',x:.55,y:12,text:'rotation, about half a turn',color:'currentColor'},{kind:'label',x:.03,y:17.6,text:'dots: measured · red: model total',color:'currentColor'}]});
+}
+function drawV(){
+  const col=rr=>rr===100?'var(--blue)':rr===0?'var(--green)':'var(--amber)';
+  const groups=[100,50,0].map(k=>({kind:'dots',r:3.6,op:.85,color:col(k),pts:D.mat.filter(c=>(k===50?(c[1]>0&&c[1]<100):c[1]===k)).map(c=>[Math.max(c[4],.1),Math.max(c[5],.1)])}));
+  const ax={min:.1,max:400,log:true,ticks:[.1,1,10,100],label:'Measured MiB/s'};
+  chart($('#cv1'),{h:340,x:ax,y:{...ax,label:'Model MiB/s'},layers:[{kind:'line',pts:[[.1,.1],[400,400]],color:'currentColor',w:1,dash:'3 4'},...groups]});
+  chart($('#cv2'),{h:340,x:ax,y:{...ax,label:'QEMU real-time MiB/s'},layers:[{kind:'line',pts:[[.1,.1],[400,400]],color:'currentColor',w:1,dash:'3 4'},{kind:'dots',r:4.5,color:'var(--red)',pts:D.kvm.map(c=>[c[4],c[5]])}]});
+}
+function bars(){
+  const xr=[[523,524,'CMR 523 ↔ SMR 524 (address neighbours)'],[260,524,'CMR 260 ↔ SMR 524'],[0,523,'CMR 0 ↔ CMR 523'],[0,260,'CMR 0 ↔ CMR 260'],[0,25000,'CMR 0 ↔ SMR 25000'],[0,52150,'CMR 0 ↔ SMR 52150'],[25000,52150,'SMR 25000 ↔ 52150']];
+  const mx=18;
+  $('#xb').innerHTML=xr.map(([a,b,l])=>{const s=D.seek.find(r=>r[1]===a&&r[2]===b);return `<div class="bar"><span>${esc(l)}</span><div class="tr"><div class="b" style="width:${s[3]/mx*82}%;background:currentColor"><em>${s[3].toFixed(1)}</em></div><div class="b" style="width:${s[4]/mx*82}%;background:var(--red)"><em>${s[4].toFixed(1)}</em></div></div></div>`}).join('');
+  $('#qb').innerHTML=D.qd.map(([q,io,sk,rot])=>`<div class="bar"><span>Depth ${q}</span><div class="tr"><div style="display:flex;align-items:center;gap:8px"><div style="display:flex;width:${(sk+rot)/12*78}%;height:16px;border-radius:3px;overflow:hidden"><span style="flex:${sk};background:var(--blue)"></span><span style="flex:${rot};background:var(--amber)"></span></div><span style="font-size:13px;font-weight:600;white-space:nowrap">${(sk+rot).toFixed(1)} ms · ${Math.round(io)} IOPS</span></div></div></div>`).join('');
+  const W=[['Cache on, depth 1, first 8 GiB',[542.7,550.4,584.0],D.cmr.wce_qd1],['Cache on, depth 32, first 8 GiB',[529.1,539.1,567.5],D.cmr.wce_qd32],['Cache on, depth 1, all 131 GiB',[553.8,550.6,578.6],D.cmr.wce_full_qd1],['Flush after every write',[103.1,102.1,106.2],D.cmr.flush_each]];
+  const cs=['var(--blue)','var(--green)','var(--amber)','var(--red)'];
+  $('#wb').innerHTML=W.map(([l,ms,mo])=>`<div class="grp"><h3>${esc(l)}</h3>${[...ms,mo[0],mo[1]].map((v,i)=>`<div class="bar"><span>${['sdf','sdg','sdh','model','old model'][i]}</span><div class="b" style="width:${v/650*80}%;background:${i===4?'transparent':cs[i]};${i===4?'border:2px dashed var(--red);box-sizing:border-box;color:currentColor':''}"><em>${Math.round(v)}</em></div></div>`).join('')}</div>`).join('');
+  const f=D.kvm.map(c=>({l:`${c[0]==='pmr'?'CMR':'SMR'} ${c[1]===100?'read':c[1]===0?'write':c[1]+'% read'} ${c[2]} depth ${c[3]}`,s:c[7]/c[8]})).sort((a,b)=>b.s-a.s);
+  $('#fb').innerHTML=f.map(x=>`<div class="bar"><span>${esc(x.l)}</span><div class="b" style="width:${x.s/9*80}%;background:var(--blue)"><em>${x.s.toFixed(1)}×</em></div></div>`).join('');
+}
+bars();
+const drawAll=()=>{drawZ();drawS();drawV()};
+const ro=new ResizeObserver(drawAll);
+for(const id of ['#cz','#cs','#cv1','#cv2'])ro.observe($(id));
+drawAll();
+}
+</script>
+</body>
+</html>

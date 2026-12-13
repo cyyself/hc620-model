@@ -24,10 +24,14 @@ flowchart LR
 | **Sector Sizes** | `512 B` logical / `4,096 B` physical | SWR writes must be 4 KiB-aligned; conventional PMR zones allow 512 B RMW |
 | **Spindle & Queue** | `7,200 RPM` (`8.333 ms`/rev), `NCQ = 32` | Shortest-Positioning-Time-First (`SPTF`) scheduling with starvation aging |
 | **ZBR Transfer Rate** | `242.2 MiB/s` (OD) → `114.8 MiB/s` (ID) | Circular area-to-radius mapping ($\rho \approx 0.470$); optional `head_profile=on` adds 16-head adaptive BPI (`0.855×–1.091×`, `R² = 0.9998`) & `340`-track serpentine bands |
-| **PMR Radial Position** | `u_PMR ≈ 0.673` (67.3% stroke) | Physically co-located with SMR `Zones 38700–41500`; `Zone 523 ↔ Zone 524` averages `15.7 ms`, whereas `PMR ↔ Zone 38984` averages `5.6 ms` |
-| **Radial Seek Law** | `1.02 + 6.25*sqrt(du) + 7.20*du` ms | Plus `0.65 ms` head switch and `0.35 ms` write settle |
+| **PMR Radial Position** | `u = 0.656 → 0.684` (zones `0 → 523`, inward) | Physically co-located with SMR `Zones 38700–41500`; `Zone 523 ↔ Zone 524` averages `15.7 ms`, whereas `PMR ↔ Zone 38984` averages `5.6 ms`; `Zone 0 ↔ 523` (`7.6 ms`) is farther apart than `0 ↔ 260` (`6.8 ms`), so the zones run linearly inward |
+| **Radial Seek Law** | `2.41 + 4.03*sqrt(du) + 8.07*du` ms for `du ≥ 0.034`; below that `0.82 + (t_knee − 0.82)*sqrt(du/0.034)` | Fitted jointly with the read decode delay to the uncached seek pairs (RMS `0.66 ms`) and the QD1–QD32 random-read sweep; plus `0.65 ms` head switch and `0.50 ms` write settle |
+| **Read Decode Delay** | `460 µs` | A read can't be scheduled until `460 µs` after it arrives. This sets how fast throughput climbs with queue depth (QD1 `82.5`, QD32 `230` IOPS vs `83` / `236` measured) |
+| **Scheduler Aging** | `α = 0.001`, starvation cap `1.5 s` | Matches the drive's QD32 tail (p99 `~590 ms`, max `~1.4–1.5 s`) |
 | **Read Cache & Combine** | `32 × 1 MiB` segments; `128 KiB` gap bridge | Merges contiguous NCQ reads and bridges small forward gaps; unwritten SWR reads (`URSWRZ = 1`) return zeros in `~950 µs` |
-| **Write Cache (`WCE = 1`)** | `104 MiB` buffer (`76 MiB` HWM) | Coalesces multi-zone extents, except strict 2-zone `256 KiB` `ABAB` alternation triggers synchronous ping-pong flushes (`~27.1 MiB/s`) |
+| **Write Cache (`WCE = 1`)** | `66 MiB` buffer (`52 MiB` HWM), `3,600` CMR extents | Sized from fill curves: the drive absorbs about 3,600 small writes or about 66–75 MiB of large ones before it slows to destage speed. Coalesces multi-zone extents, except strict 2-zone `256 KiB` `ABAB` alternation triggers synchronous ping-pong flushes (`~27.1 MiB/s`); destage picks the nearest extent across up to `128` dirty zones |
+| **Cached-Write Admission** | `450 µs` per CMR write, `450 µs` per SMR write command | Serial front-end time to accept each cached write. Caps small cached writes at about `2,000/s` (CMR fill curves) and SMR write commands at `1,500–1,800/s` (block-layer stats) |
+| **Cache Flush** | `880 µs` empty; `3.2 ms` after 1–3 dirty extents; journal commit at `≥ 4` | With 4 or more dirty CMR extents the drive commits them in one sequential journal write: `0.76 ms + 0.108 ms` per extent `+` bytes at `159 MiB/s` (flush-vs-n probe on sdg) |
 
 ![Offline 250-Cell Model Parity](../results/figures/libhddsim_offline_parity.png)
 
@@ -35,8 +39,8 @@ flowchart LR
 
 Both devices share the SCSI ZBC/SBC/SPC layer in `hddsim-common.c` and differ only in their timing backend:
 
-- **`scsi-hddsim` (`scsi-hddsim.c`)**: Schedules a `QEMU_CLOCK_VIRTUAL` timer for each simulated completion time so the guest observes real HC620 latency and throughput (`Log-R² = 0.9886` vs. physical `/dev/sdc`).
-- **`scsi-hddsim-fast` (`scsi-hddsim-fast.c`)**: Completes guest I/O immediately once host DRAM (`ram=on`) or NVMe SSD (`drive=...`) transfer finishes, advancing `libhddsim` via an event-jump virtual clock while excluding host storage latency from guest think time (`Log-R² = 0.9862`, `3.5×–12.2×` speedup).
+- **`scsi-hddsim` (`scsi-hddsim.c`)**: Schedules a `QEMU_CLOCK_VIRTUAL` timer for each simulated completion time so the guest observes real HC620 latency and throughput (`Log-R² = 0.985` vs. physical `/dev/sdc`).
+- **`scsi-hddsim-fast` (`scsi-hddsim-fast.c`)**: Completes guest I/O immediately once host DRAM (`ram=on`) or NVMe SSD (`drive=...`) transfer finishes, advancing `libhddsim` via an event-jump virtual clock while excluding host storage latency from guest think time (`Log-R² = 0.982`, `3.6×` median speedup on the validation cells, up to `12.2×` in filesystem studies).
 
 ![Live QEMU KVM Heavy-Load Fidelity](../results/figures/qemu_kvm_fidelity_validation.png)
 

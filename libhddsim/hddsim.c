@@ -111,6 +111,7 @@ typedef struct {
 typedef struct {
     bool     active;
     bool     had_dirty;
+    bool     journaled;
     uint64_t req_id;
     uint64_t arr_seq;
     hds_ns_t arr_ns;
@@ -133,6 +134,7 @@ typedef enum {
     EV_MEDIA_DONE = 2,
     EV_FLUSH_DONE = 3,
     EV_IDLE_CHECK = 4,
+    EV_DISPATCH = 5,
 } hds_ev_kind_t;
 
 typedef struct {
@@ -189,6 +191,7 @@ typedef struct {
 typedef struct {
     bool           busy;
     bool           is_destage;
+    bool           is_flush_journal;
     bool           is_write;
     bool           is_pingpong;
     bool           is_journal_batch;
@@ -595,23 +598,23 @@ void hds_default_params(hds_params_t *p, uint32_t nr_zones, uint32_t nr_pmr_zone
     p->empty_flush_us = 880.0;
     p->unwritten_read_us = 950.0;
 
-    p->seek_a_ms = 1.02;
-    p->seek_b_sqrt_ms = 6.25;
-    p->seek_c_lin_ms = 7.20;
+    p->seek_a_ms = 2.41;
+    p->seek_b_sqrt_ms = 4.03;
+    p->seek_c_lin_ms = 8.07;
     p->head_switch_ms = 0.65;
-    p->write_settle_ms = 0.35;
+    p->write_settle_ms = 0.50;
     p->rpo_guard_us = 160.0;
     p->sync_wr_rearm_us = 2700.0;
     p->sync_journal_gap_kib = 192U;
 
-    p->sptf_aging_alpha = 0.008;
-    p->starve_cap_ms = 450.0;
+    p->sptf_aging_alpha = 0.001;
+    p->starve_cap_ms = 1500.0;
     p->read_bridge_gap_kib = 128U;
 
     p->read_cache_segs = 32U;
     p->read_cache_seg_kib = 1024U;
-    p->wce_cap_mib = 104.0;
-    p->wce_hwm_mib = 76.0;
+    p->wce_cap_mib = 66.0;
+    p->wce_hwm_mib = 52.0;
     p->wce_lwm_mib = 28.0;
     p->wce_idle_ms = 45.0;
     p->destage_bias_max_ms = 14.0;
@@ -632,7 +635,21 @@ void hds_default_params(hds_params_t *p, uint32_t nr_zones, uint32_t nr_pmr_zone
     };
     memcpy(p->head_bpi_scale, default_head_bpi, sizeof(default_head_bpi));
     p->serp_tracks_per_band = 340U;
-    p->dirty_flush_ovh_us = 1350.0;
+    p->dirty_flush_ovh_us = 3200.0;
+
+    p->seek_knee_du = 0.034;
+    p->seek_short_ms = 0.82;
+    p->pmr_u_start = 0.656;
+    p->pmr_u_end = 0.684;
+    p->destage_scan_zones = 128U;
+    p->wce_max_conv_extents = 3600U;
+    p->flush_journal_min_exts = 4U;
+    p->flush_journal_ovh_us = 760.0;
+    p->flush_journal_ext_us = 108.0;
+    p->flush_journal_mib_s = 159.0;
+    p->wce_conv_admit_us = 450.0;
+    p->wce_smr_admit_us = 450.0;
+    p->read_decode_us = 460.0;
 }
 
 static bool lookup_calibrated_sdc_head(uint32_t pz, uint8_t *out_head) {
@@ -683,7 +700,6 @@ static int build_reference_geometry(hds_disk_t *d) {
     const double rho = 0.470;
     const double skew_frac = 0.065;
 
-    uint32_t pmr_cyl_base = (uint32_t)(0.660 * TOTAL_CYLINDERS);
     for (uint32_t pz = 0; pz < HDS_REF_PMR_ZONES; pz++) {
         double v_pos = fabs(((double)pz - 261.5) / 261.5);
         double bw_r = 133.81 + (150.06 - 133.81) * v_pos;
@@ -691,11 +707,12 @@ static int build_reference_geometry(hds_disk_t *d) {
         double bytes_per_trk = (bw_r * 1048576.0) * (HDS_T_REV_NS / 1e9) * (1.0 + skew_frac);
         uint16_t spt4k = (uint16_t)fmax(128.0, floor(bytes_per_trk / 4096.0 + 0.5));
 
-        uint32_t fold_idx = (pz < 262U) ? pz : (523U - pz);
-        d->ref_geom[pz].cyl0 = pmr_cyl_base + fold_idx * 160U;
+        double u_pmr = d->p.pmr_u_start +
+                       (d->p.pmr_u_end - d->p.pmr_u_start) * (double)pz / (double)(HDS_REF_PMR_ZONES - 1U);
+        d->ref_geom[pz].cyl0 = (uint32_t)(u_pmr * TOTAL_CYLINDERS);
         d->ref_geom[pz].spt4k = spt4k;
         d->ref_geom[pz].pitch_q8 = 384U;
-        d->ref_geom[pz].head0 = (uint8_t)((pz < 262U) ? 0U : 1U);
+        d->ref_geom[pz].head0 = (uint8_t)(pz % NUM_HEADS);
         d->ref_geom[pz].type = HDS_ZT_CONV;
         d->ref_geom[pz].phi0 = (hds_turn_t)(pz * 2654435761U);
         d->ref_geom[pz].track_skew = (hds_turn_t)(0.075 * 4294967296.0);
@@ -839,20 +856,12 @@ static hds_pos_t map_lba_pos(const hds_disk_t *d, uint64_t lba512) {
     uint32_t trk_idx = (uint32_t)(in_zone_sec512 / spt512);
     uint32_t s_in_trk512 = (uint32_t)(in_zone_sec512 % spt512);
 
-    uint32_t n_heads = (g->type == HDS_ZT_CONV) ? 2U
-                       : (d->p.head_profile ? 1U : NUM_HEADS);
+    uint32_t n_heads = (g->type == HDS_ZT_SWR && d->p.head_profile) ? 1U : NUM_HEADS;
     uint32_t cyl_step = ((trk_idx / n_heads) * g->pitch_q8) >> 8;
-    uint32_t cyl;
-    if (g->type == HDS_ZT_CONV && pz >= 262U) {
-        cyl = (g->cyl0 > cyl_step) ? (g->cyl0 - cyl_step) : 0U;
-    } else {
-        cyl = g->cyl0 + cyl_step;
-    }
+    uint32_t cyl = g->cyl0 + cyl_step;
     if (cyl >= TOTAL_CYLINDERS) cyl = TOTAL_CYLINDERS - 1U;
-    uint8_t head = (g->type == HDS_ZT_CONV)
-                   ? (uint8_t)((g->head0 + (trk_idx & 1U)) & 1U)
-                   : (d->p.head_profile ? g->head0
-                                        : (uint8_t)((g->head0 + (trk_idx % NUM_HEADS)) % NUM_HEADS));
+    uint8_t head = (n_heads == 1U) ? g->head0
+                                   : (uint8_t)((g->head0 + (trk_idx % NUM_HEADS)) % NUM_HEADS);
     hds_turn_t phi = g->phi0 + trk_idx * g->track_skew +
                      (hds_turn_t)(((uint64_t)s_in_trk512 << 32) / spt512);
 
@@ -871,7 +880,13 @@ static hds_ns_t calc_seek_ns(const hds_disk_t *d, uint32_t dcyl, bool head_sw, b
     double ms = 0.0;
     if (dcyl > 0) {
         double du = (double)dcyl / (double)TOTAL_CYLINDERS;
-        ms = d->p.seek_a_ms + d->p.seek_b_sqrt_ms * sqrt(du) + d->p.seek_c_lin_ms * du;
+        double knee = d->p.seek_knee_du;
+        if (knee > 0.0 && du < knee) {
+            double at_knee = d->p.seek_a_ms + d->p.seek_b_sqrt_ms * sqrt(knee) + d->p.seek_c_lin_ms * knee;
+            ms = d->p.seek_short_ms + (at_knee - d->p.seek_short_ms) * sqrt(du / knee);
+        } else {
+            ms = d->p.seek_a_ms + d->p.seek_b_sqrt_ms * sqrt(du) + d->p.seek_c_lin_ms * du;
+        }
     }
     if (head_sw && ms < d->p.head_switch_ms) {
         ms = d->p.head_switch_ms;
@@ -1528,7 +1543,7 @@ static void check_and_fire_flushes(hds_disk_t *d, hds_ns_t now) {
             d->flushes[i].active = false;
             d->nr_flushes--;
             completed_any = true;
-            double fl_us = (d->p.head_profile && had_dirty && d->p.dirty_flush_ovh_us > 0.0)
+            double fl_us = (had_dirty && !d->flushes[i].journaled && d->p.dirty_flush_ovh_us > 0.0)
                            ? d->p.dirty_flush_ovh_us : d->p.empty_flush_us;
             hds_ns_t done_t = now + us_to_ns(fl_us);
             heap_push(d, (hds_event_t){
@@ -1621,11 +1636,18 @@ static void admit_wce_write_slot(hds_disk_t *d, uint32_t sidx, hds_ns_t now) {
     }
 
     hds_ns_t dma_start = (now > d->link_in_free) ? now : d->link_in_free;
+    double fe_us = (zs->type == HDS_ZT_CONV) ? d->p.wce_conv_admit_us : d->p.wce_smr_admit_us;
+    bool conv_fe = (fe_us > 0.0);
+    if (conv_fe && d->zbc_ctx_free > dma_start) dma_start = d->zbc_ctx_free;
     hds_ns_t dma_ns = calc_xfer_ns(s->nr_sec512, d->p.link_write_mib_s);
     d->link_in_free = dma_start + dma_ns;
     d->tstats.link_ns += dma_ns;
     hds_ns_t ack_ns = d->link_in_free + us_to_ns(d->p.write_cmd_ovh_us);
-    if (switched_swr_zone) {
+    if (conv_fe) {
+        d->zbc_ctx_free = d->link_in_free + us_to_ns(fe_us);
+        ack_ns = d->zbc_ctx_free + us_to_ns(d->p.write_cmd_ovh_us);
+    }
+    if (switched_swr_zone && !conv_fe) {
         hds_ns_t pipe_st = (d->link_in_free > d->zbc_ctx_free) ? d->link_in_free : d->zbc_ctx_free;
         d->zbc_ctx_free = pipe_st + us_to_ns(85.0);
         hds_ns_t ctx_done = d->zbc_ctx_free + us_to_ns(390.0);
@@ -1679,6 +1701,8 @@ static void dispatch_actuator(hds_disk_t *d, hds_ns_t now) {
     }
 
     uint64_t cur_ra_f = d->ra.live ? ra_frontier_lba(&d->ra, now) : 0ULL;
+    hds_ns_t decode_ns = us_to_ns(d->p.read_decode_us);
+    hds_ns_t next_decoded = HDS_NEVER;
 
     for (uint32_t i = 0; i < HDS_MAX_HOST_QUEUE; i++) {
         const hds_slot_t *s = &d->slots[i];
@@ -1687,6 +1711,10 @@ static void dispatch_actuator(hds_disk_t *d, hds_ns_t now) {
             continue;
         }
         if (s->op != HDS_OP_READ && s->op != HDS_OP_WRITE) continue;
+        if (s->op == HDS_OP_READ && decode_ns > 0 && s->t_arr + decode_ns > now) {
+            if (s->t_arr + decode_ns < next_decoded) next_decoded = s->t_arr + decode_ns;
+            continue;
+        }
         if (force_starved && (now <= s->t_arr || (now - s->t_arr) < starve_ns)) continue;
         if (s->op == HDS_OP_WRITE && d->zones[s->zone_idx].type == HDS_ZT_SWR &&
             has_earlier_swr_write_in_zone(d, s->zone_idx, s->zone_reset_gen, s->lba512, s->seq)) {
@@ -1727,6 +1755,32 @@ static void dispatch_actuator(hds_disk_t *d, hds_ns_t now) {
             best_slot = (int)i;
             best_rides_ra = rides_ra;
         }
+    }
+
+    /* 2a. Flush journal: commit every dirty conventional extent in one sequential write. */
+    if (d->nr_flushes > 0 && d->p.flush_journal_min_exts > 0 &&
+        d->total_conv_extents >= d->p.flush_journal_min_exts && !force_starved) {
+        uint64_t conv_sec = 0;
+        for (uint32_t k = 0; k < d->rr_count; k++) {
+            const hds_zone_state_t *zs = &d->zones[d->rr_dirty_zones[(d->rr_head + k) % d->p.nr_zones]];
+            if (zs->type == HDS_ZT_CONV) conv_sec += zs->conv_dirty_sec512;
+        }
+        freeze_readahead(d, now);
+        hds_ns_t jt = us_to_ns(d->p.flush_journal_ovh_us +
+                               d->p.flush_journal_ext_us * (double)d->total_conv_extents) +
+                      calc_xfer_ns(conv_sec, d->p.flush_journal_mib_s);
+        memset(&d->cur_op, 0, sizeof(d->cur_op));
+        hds_ns_t cur_t = now;
+        push_op_leg(d, &d->cur_op, &cur_t, jt, BCOMP_DST_XFER);
+        d->cur_op.busy = true;
+        d->cur_op.is_flush_journal = true;
+        d->cur_op.is_write = true;
+        d->cur_op.destage_max_wgen = d->write_gen;
+        d->cur_op.end_pos = (hds_pos_t){ .cyl = d->cur_cyl, .head = d->cur_head };
+        d->stats.media_ops++;
+        d->stats.destage_ops++;
+        heap_push(d, (hds_event_t){ .t = cur_t, .prio = 0, .kind = EV_MEDIA_DONE });
+        return;
     }
 
     /* 2. Evaluate Dirty Write-Back Cache Destage Candidate */
@@ -1770,7 +1824,8 @@ static void dispatch_actuator(hds_disk_t *d, hds_ns_t now) {
             d->rr_count--;
         }
 
-        uint32_t scan_lim = (d->rr_count < 6U) ? d->rr_count : 6U;
+        uint32_t scan_cap = d->p.destage_scan_zones ? d->p.destage_scan_zones : 6U;
+        uint32_t scan_lim = (d->rr_count < scan_cap) ? d->rr_count : scan_cap;
         uint32_t scanned = 0, idx = 0;
         while (idx < d->rr_count && scanned < scan_lim) {
             uint32_t z = d->rr_dirty_zones[(d->rr_head + idx) % d->p.nr_zones];
@@ -1837,6 +1892,9 @@ static void dispatch_actuator(hds_disk_t *d, hds_ns_t now) {
         }
     }
 
+    if (best_slot < 0 && best_destage_zone < 0 && next_decoded != HDS_NEVER) {
+        heap_push(d, (hds_event_t){ .t = next_decoded, .prio = 2, .kind = EV_DISPATCH });
+    }
     if (best_slot < 0 && best_destage_zone < 0) {
         check_and_fire_finishes(d, now);
         if (d->nr_flushes > 0 && d->dirty_sectors512 == 0) {
@@ -2298,6 +2356,26 @@ static void complete_destage_op(hds_disk_t *d, hds_ns_t ts) {
     retry_wce_waiters(d, ts);
 }
 
+/* Journal write done: every conventional extent admitted before it started is durable. */
+static void complete_flush_journal(hds_disk_t *d, uint64_t max_gen, hds_ns_t ts) {
+    uint32_t n = 0;
+    uint32_t *zl = malloc((d->rr_count + 1U) * sizeof(uint32_t));
+    if (!zl) abort();
+    for (uint32_t k = 0; k < d->rr_count; k++) {
+        uint32_t z = d->rr_dirty_zones[(d->rr_head + k) % d->p.nr_zones];
+        if (d->zones[z].type == HDS_ZT_CONV && d->zones[z].nr_conv_exts > 0) zl[n++] = z;
+    }
+    for (uint32_t k = 0; k < n; k++) {
+        hds_zone_state_t *zs = &d->zones[zl[k]];
+        conv_retire_dirty_single(d, zl[k], zs->start_lba, (uint32_t)zs->cap_lba, max_gen);
+    }
+    free(zl);
+    for (uint32_t i = 0; i < HDS_MAX_FLUSH_WAITERS; i++) {
+        if (d->flushes[i].active) d->flushes[i].journaled = true;
+    }
+    retry_wce_waiters(d, ts);
+}
+
 static void advance_internal(hds_disk_t *d, hds_ns_t now);
 
 hds_disk_t *hds_create(const hds_params_t *p, hds_done_cb cb, void *cb_ctx) {
@@ -2338,7 +2416,7 @@ hds_disk_t *hds_create(const hds_params_t *p, hds_done_cb cb, void *cb_ctx) {
         d->zones[z].cond = is_conv ? HDS_ZC_NOT_WP : HDS_ZC_EMPTY;
     }
 
-    d->max_conv_extents = 256U;
+    d->max_conv_extents = d->p.wce_max_conv_extents ? d->p.wce_max_conv_extents : 256U;
     d->wce_cap_sec512 = (uint64_t)(d->p.wce_cap_mib * 2048.0);
     d->wce_hwm_sec512 = (uint64_t)(d->p.wce_hwm_mib * 2048.0);
     d->wce_lwm_sec512 = (uint64_t)(d->p.wce_lwm_mib * 2048.0);
@@ -2502,7 +2580,10 @@ static void advance_internal(hds_disk_t *d, hds_ns_t now) {
                 d->wr_rearm_until = ts + us_to_ns(d->p.sync_wr_rearm_us);
             }
 
-            if (d->cur_op.is_destage) {
+            if (d->cur_op.is_flush_journal) {
+                d->cur_op.busy = false;
+                complete_flush_journal(d, d->cur_op.destage_max_wgen, ts);
+            } else if (d->cur_op.is_destage) {
                 d->cur_op.busy = false;
                 complete_destage_op(d, ts);
             } else {
@@ -2568,6 +2649,8 @@ static void advance_internal(hds_disk_t *d, hds_ns_t now) {
             dispatch_actuator(d, ts);
             check_and_fire_finishes(d, ts);
             check_and_fire_flushes(d, ts);
+        } else if (ev.kind == EV_DISPATCH) {
+            if (!d->cur_op.busy) dispatch_actuator(d, ts);
         } else if (ev.kind == EV_IDLE_CHECK) {
             d->idle_event_queued = false;
             if (!d->cur_op.busy && d->dirty_sectors512 > 0) {

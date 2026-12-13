@@ -164,9 +164,10 @@ int main(int argc, char **argv) {
     }
 
     printf("\n=== 4. NCQ Read-Combine & PMR Heavy Matrix Validation (QD=1..64, Ratios 100/0..0/100) ===\n");
-    /* Pre-populate SMR OD zones 16..47 half-full (128 MiB each) */
+    const uint32_t smr_z0 = 16U;  /* first SMR zone of the compact disk */
+    /* Pre-populate the 32 SMR test zones half-full (128 MiB each) */
     run_sync_op(d, &h, &now, HDS_OP_ZONE_RESET_ALL, 0, 0, 0, NULL);
-    for (uint32_t z = 16; z < 48; z++) {
+    for (uint32_t z = smr_z0; z < smr_z0 + 32U; z++) {
         for (int c = 0; c < 128; c++) {
             run_sync_op(d, &h, &now, HDS_OP_WRITE, (uint64_t)z * p.zone_sectors + (uint64_t)c * 2048ULL, 2048U, 0, NULL);
         }
@@ -189,13 +190,18 @@ int main(int argc, char **argv) {
                 int qd = qds[qi];
                 now += 200000000ULL;
                 hds_ns_t t_start = now;
-                hds_ns_t ramp_end = t_start + 1000000000ULL; /* 1s ramp */
-                hds_ns_t run_end = ramp_end + 2500000000ULL;  /* 2.5s steady-state */
+                /* Same procedure as experiments/hardware/hc620_heavy_matrix.py: 1.5 s ramp,
+                 * 4 s measured, cells back to back with no flush, so each cell starts with
+                 * whatever the previous one left in the write cache. */
+                hds_ns_t ramp_end = t_start + 1500000000ULL;
+                hds_ns_t run_end = ramp_end + 4000000000ULL;
 
                 uint64_t sub_ns[64] = {0};
                 bool is_rd[64] = {0};
+                bool infl[64] = {0};
                 for (int s = 0; s < qd; s++) {
                     h.done[s] = false;
+                    infl[s] = true;
                     bool rd = ((int)(xorshift64(&rng) % 100ULL) < ratio);
                     uint64_t max_blks = (16ULL * p.zone_sectors) / bs_sec;
                     uint64_t lba = (xorshift64(&rng) % max_blks) * bs_sec;
@@ -221,7 +227,9 @@ int main(int argc, char **argv) {
                                 else if (!is_rd[s] && w_ios < 200000) w_lats[w_ios++] = lus;
                             }
                             h.done[s] = false;
+                            infl[s] = false;
                             if (now < run_end) {
+                                infl[s] = true;
                                 bool rd = ((int)(xorshift64(&rng) % 100ULL) < ratio);
                                 uint64_t max_blks = (16ULL * p.zone_sectors) / bs_sec;
                                 uint64_t lba = (xorshift64(&rng) % max_blks) * bs_sec;
@@ -232,19 +240,19 @@ int main(int argc, char **argv) {
                         }
                     }
                 }
-                /* Drain in-flight */
+                /* Drain only the commands still in flight; the write cache stays dirty,
+                 * as it does between fio runs on the hardware. */
                 for (;;) {
                     bool any = false;
-                    for (int s = 0; s < qd; s++) if (!h.done[s]) any = true;
+                    for (int s = 0; s < qd; s++) if (infl[s] && !h.done[s]) any = true;
                     if (!any) break;
                     hds_ns_t nxt = hds_next_event(d);
                     if (nxt == HDS_NEVER) break;
                     now = nxt;
                     hds_advance(d, now);
                 }
-                run_sync_op(d, &h, &now, HDS_OP_FLUSH, 0, 0, 0, NULL);
 
-                double dur_s = 2.5;
+                double dur_s = 4.0;
                 double tot_iops = (r_ios + w_ios) / dur_s;
                 double tot_mib_s = ((r_ios + w_ios) * (double)bs_kb / 1024.0) / dur_s;
                 double rp50 = 0, wp50 = 0;
@@ -270,10 +278,15 @@ int main(int argc, char **argv) {
     printf("\n=== 5. SMR ZBD Heavy Matrix Validation (32 OD Zones, max_open_zones=8, Half-Full Preconditioned) ===\n");
     fprintf(jout, "  \"smr_matrix\": [\n");
     int first_smr = 1;
-    /* Pre-fill 32 SMR OD zones (16..47) to 50% (128 MiB = 262144 sec) once, then top up/reset as needed */
+    /* Pre-fill the 32 SMR test zones to 50% (128 MiB = 262144 sec) once, then top up/reset as needed */
     uint64_t z_wps[32];
+    /* experiments/hardware/hc620_heavy_matrix.py re-preconditions only once the writes
+     * since the last preconditioning exceed 38% of the 8 GiB window; in between, zones
+     * fill up and are reset and reused, so many open zones hold little data. */
+    const uint64_t precond_budget_sec = (uint64_t)(0.38 * 32.0 * 524288.0);
+    uint64_t cum_written_sec = 0;
     for (uint32_t zi = 0; zi < 32; zi++) {
-        uint32_t z = 16U + zi;
+        uint32_t z = smr_z0 + zi;
         run_sync_op(d, &h, &now, HDS_OP_ZONE_RESET, (uint64_t)z * p.zone_sectors, 0, 0, NULL);
         for (int c = 0; c < 64; c++) {
             run_sync_op(d, &h, &now, HDS_OP_WRITE,
@@ -290,178 +303,191 @@ int main(int argc, char **argv) {
             uint32_t bs_sec = bs_kb * 2U;
             for (int qi = 0; qi < 5; qi++) {
                 int qd = qds[qi];
-                /* Ensure each of the 32 SMR OD zones is near 50% full [112 MiB, 192 MiB] */
-                for (uint32_t zi = 0; zi < 32; zi++) {
-                    uint32_t z = 16U + zi;
+                bool preconditioned = false;
+                bool need_precond = (cum_written_sec > precond_budget_sec && ratio < 100);
+                if (need_precond) cum_written_sec = 0;
+                for (uint32_t zi = 0; zi < 32 && need_precond; zi++) {
+                    uint32_t z = smr_z0 + zi;
                     uint64_t z_base = (uint64_t)z * p.zone_sectors;
-                    if (z_wps[zi] < z_base + 229376ULL || z_wps[zi] > z_base + 393216ULL) {
+                    {
                         run_sync_op(d, &h, &now, HDS_OP_ZONE_RESET, z_base, 0, 0, NULL);
                         for (int c = 0; c < 64; c++) {
                             run_sync_op(d, &h, &now, HDS_OP_WRITE, z_base + (uint64_t)c * 4096ULL, 4096U, 0, NULL);
                         }
                         z_wps[zi] = z_base + 262144ULL;
+                        preconditioned = true;
                     }
                 }
-                run_sync_op(d, &h, &now, HDS_OP_FLUSH, 0, 0, 0, NULL);
+                if (preconditioned) run_sync_op(d, &h, &now, HDS_OP_FLUSH, 0, 0, 0, NULL);
                 now += 200000000ULL;
                 hds_advance(d, now);
 
-                /* Emulate fio zonemode=zbd with max_open_zones=8 (8 active write zones, 1 write in-flight per zone lock!) */
+                /* Emulate fio zonemode=zbd, max_open_zones=8, libaio, on a kernel with zone
+                 * write plugging (the hardware host runs 7.3): fio may have several writes
+                 * to one zone in flight; the host keeps one write per zone on the drive and
+                 * merges the writes queued behind it (up to max_sectors_kb = 4 MiB) into the
+                 * next command. Device commands use request ids 128 + zone index. */
+                const uint32_t max_merge_sec = 8192U;
                 uint32_t open_pool[8] = {0, 1, 2, 3, 4, 5, 6, 7};
                 uint32_t next_repl_z = 8;
-                bool z_wr_locked[32] = {0};
-                int slot_w_zi[64];
-                bool slot_pending_wr[64] = {0};
-                for (int s = 0; s < 64; s++) slot_w_zi[s] = -1;
+                bool plug_busy[32] = {0};
+                int plug_cmd_slots[32][64];
+                int plug_cmd_n[32] = {0};
+                int plug_pend_slots[32][64];
+                int plug_pend_n[32] = {0};
+                uint32_t plug_pend_sec[32][64];
+                uint64_t plug_pend_lba[32][64];
+                int slot_state[64];            /* 0 idle, 1 read, 2 write, 3 waiting for a zone */
+                uint64_t dev_cmds = 0, dev_sec = 0;
+                for (int s = 0; s < 64; s++) slot_state[s] = 0;
 
                 hds_ns_t t_start = now;
-                hds_ns_t ramp_end = t_start + 800000000ULL;
-                hds_ns_t run_end = ramp_end + 2000000000ULL;
+                hds_ns_t ramp_end = t_start + 1500000000ULL;
+                hds_ns_t run_end = ramp_end + 4000000000ULL;
 
                 uint64_t sub_ns[64] = {0};
                 bool is_rd[64] = {0};
-
-                for (int s = 0; s < qd; s++) {
-                    h.done[s] = false;
-                    bool want_wr = ((int)(xorshift64(&rng) % 100ULL) >= ratio);
-                    if (want_wr) {
-                        int pick_w = -1;
-                        uint32_t start_k = (uint32_t)(xorshift64(&rng) % 8ULL);
-                        for (uint32_t k = 0; k < 8; k++) {
-                            uint32_t zi = open_pool[(start_k + k) % 8U];
-                            if (!z_wr_locked[zi]) { pick_w = (int)zi; break; }
-                        }
-                        if (pick_w >= 0) {
-                            uint32_t zi = (uint32_t)pick_w;
-                            uint64_t z_end = (uint64_t)(16U + zi) * p.zone_sectors + p.zone_sectors;
-                            if (z_wps[zi] + bs_sec > z_end) {
-                                hds_submit(d, now, 250ULL, HDS_OP_ZONE_RESET, (uint64_t)(16U + zi) * p.zone_sectors, 0, 0);
-                                z_wps[zi] = (uint64_t)(16U + zi) * p.zone_sectors;
-                            }
-                            z_wr_locked[zi] = true;
-                            slot_w_zi[s] = (int)zi;
-                            slot_pending_wr[s] = false;
-                            uint64_t lba = z_wps[zi];
-                            z_wps[zi] += bs_sec;
-                            sub_ns[s] = now;
-                            is_rd[s] = false;
-                            hds_submit(d, now, (uint64_t)s, HDS_OP_WRITE, lba, bs_sec, 0);
-                        } else {
-                            /* Wait for one of the 8 open zones to unlock (preserves exact R/W ratio!) */
-                            h.done[s] = true;
-                            slot_w_zi[s] = -2;
-                            slot_pending_wr[s] = true;
-                        }
-                    } else {
-                        /* Random read below WP across the 32 SMR zones */
-                        uint32_t zi = (uint32_t)(xorshift64(&rng) % 32ULL);
-                        uint64_t z_base = (uint64_t)(16U + zi) * p.zone_sectors;
-                        uint64_t avail_sec = (z_wps[zi] > z_base + bs_sec) ? (z_wps[zi] - z_base) : 262144ULL;
-                        uint64_t nblks = avail_sec / bs_sec;
-                        if (nblks == 0) nblks = 1;
-                        uint64_t lba = z_base + (xorshift64(&rng) % nblks) * bs_sec;
-                        slot_w_zi[s] = -1;
-                        slot_pending_wr[s] = false;
-                        sub_ns[s] = now;
-                        is_rd[s] = true;
-                        hds_submit(d, now, (uint64_t)s, HDS_OP_READ, lba, bs_sec, 0);
-                    }
-                }
-
                 uint64_t r_ios = 0, w_ios = 0;
                 double *r_lats = malloc(sizeof(double) * 200000);
                 double *w_lats = malloc(sizeof(double) * 200000);
 
-                while (now < run_end) {
+#define PLUG_SUBMIT(zi_, t_) do {                                                              \
+                    uint32_t zq = (zi_);                                                         \
+                    uint64_t clba = plug_pend_lba[zq][0];                                        \
+                    uint32_t csec = 0; int k = 0;                                                \
+                    while (k < plug_pend_n[zq] && csec + plug_pend_sec[zq][k] <= max_merge_sec) { \
+                        plug_cmd_slots[zq][k] = plug_pend_slots[zq][k];                          \
+                        csec += plug_pend_sec[zq][k]; k++;                                       \
+                    }                                                                            \
+                    plug_cmd_n[zq] = k;                                                          \
+                    for (int m = k; m < plug_pend_n[zq]; m++) {                                  \
+                        plug_pend_slots[zq][m - k] = plug_pend_slots[zq][m];                     \
+                        plug_pend_sec[zq][m - k] = plug_pend_sec[zq][m];                         \
+                        plug_pend_lba[zq][m - k] = plug_pend_lba[zq][m];                         \
+                    }                                                                            \
+                    plug_pend_n[zq] -= k;                                                        \
+                    plug_busy[zq] = true;                                                        \
+                    dev_cmds++; dev_sec += csec;                                                 \
+                    h.done[128U + zq] = false;                                                   \
+                    hds_submit(d, (t_), 128ULL + zq, HDS_OP_WRITE, clba, csec, 0);               \
+                } while (0)
+
+                /* Issue one fio I/O for slot s at time t. Returns false if it has to wait. */
+#define ISSUE(s_, t_, force_wr_) ({                                                            \
+                    int s2 = (s_); hds_ns_t tt = (t_); bool ok = true;                           \
+                    bool want_wr = (force_wr_) || ((int)(xorshift64(&rng) % 100ULL) >= ratio);   \
+                    if (want_wr) {                                                               \
+                        int pick_w = -1;                                                         \
+                        uint32_t start_k = (uint32_t)(xorshift64(&rng) % 8ULL);                  \
+                        uint32_t pk = start_k % 8U, zi0 = open_pool[pk];                         \
+                        uint64_t z_end0 = (uint64_t)(smr_z0 + zi0) * p.zone_sectors + p.zone_sectors; \
+                        if (z_wps[zi0] + bs_sec <= z_end0) {                                     \
+                            pick_w = (int)zi0;                                                   \
+                        } else {                                                                 \
+                            /* fio closes a full zone and opens another in its place */          \
+                            for (uint32_t tries = 0; tries < 32; tries++) {                      \
+                                uint32_t cand = (next_repl_z++) % 32U;                           \
+                                bool in_pool = false;                                            \
+                                for (int q = 0; q < 8; q++) if (open_pool[q] == cand) in_pool = true; \
+                                if (!in_pool && !plug_busy[cand] && !plug_pend_n[cand]) {        \
+                                    open_pool[pk] = cand;                                        \
+                                    uint64_t cbase = (uint64_t)(smr_z0 + cand) * p.zone_sectors;    \
+                                    if (z_wps[cand] + bs_sec > cbase + p.zone_sectors) {         \
+                                        /* only a full zone is reset before reuse */             \
+                                        h.done[250U] = false;                                    \
+                                        hds_submit(d, tt, 250ULL, HDS_OP_ZONE_RESET, cbase, 0, 0); \
+                                        z_wps[cand] = cbase;                                     \
+                                    }                                                            \
+                                    pick_w = (int)cand;                                          \
+                                    break;                                                       \
+                                }                                                                \
+                            }                                                                    \
+                        }                                                                        \
+                        if (pick_w >= 0) {                                                       \
+                            uint32_t zi = (uint32_t)pick_w;                                      \
+                            int pn = plug_pend_n[zi];                                            \
+                            plug_pend_slots[zi][pn] = s2;                                        \
+                            plug_pend_sec[zi][pn] = bs_sec;                                      \
+                            plug_pend_lba[zi][pn] = z_wps[zi];                                   \
+                            plug_pend_n[zi] = pn + 1;                                            \
+                            z_wps[zi] += bs_sec;                                                 \
+                            slot_state[s2] = 2; sub_ns[s2] = tt; is_rd[s2] = false;              \
+                            h.done[s2] = false;                                                  \
+                            if (!plug_busy[zi]) PLUG_SUBMIT(zi, tt);                             \
+                        } else {                                                                 \
+                            slot_state[s2] = 3; ok = false;                                      \
+                        }                                                                        \
+                    } else {                                                                     \
+                        /* fio with max_open_zones reads only from the open zones (hardware      \
+                         * per-IO logs: reads land in the same 8-10 zones being written), below  \
+                         * fio's write pointer. */                                               \
+                        uint32_t rk = (uint32_t)(xorshift64(&rng) % 8ULL), zi = open_pool[rk];   \
+                        for (uint32_t k = 0; k < 8; k++) {                                       \
+                            uint32_t zc = open_pool[(rk + k) % 8U];                              \
+                            if (z_wps[zc] >= (uint64_t)(smr_z0 + zc) * p.zone_sectors + bs_sec) { zi = zc; break; } \
+                        }                                                                        \
+                        uint64_t z_base = (uint64_t)(smr_z0 + zi) * p.zone_sectors;                 \
+                        uint64_t avail_sec = (z_wps[zi] > z_base + bs_sec) ? (z_wps[zi] - z_base) : 262144ULL; \
+                        uint64_t nblks = avail_sec / bs_sec;                                     \
+                        if (nblks == 0) nblks = 1;                                               \
+                        uint64_t lba = z_base + (xorshift64(&rng) % nblks) * bs_sec;             \
+                        slot_state[s2] = 1; sub_ns[s2] = tt; is_rd[s2] = true;                   \
+                        h.done[s2] = false;                                                      \
+                        hds_submit(d, tt, (uint64_t)s2, HDS_OP_READ, lba, bs_sec, 0);            \
+                    }                                                                            \
+                    ok; })
+
+                for (int s = 0; s < qd; s++) ISSUE(s, now, false);
+
+                for (;;) {
+                    bool running = (now < run_end);
+                    if (!running) {
+                        bool any = false;
+                        for (int s = 0; s < qd; s++) if (slot_state[s] == 1 || slot_state[s] == 2) any = true;
+                        if (!any) break;
+                    }
                     hds_ns_t nxt = hds_next_event(d);
                     if (nxt == HDS_NEVER) break;
                     now = nxt;
                     hds_advance(d, now);
+                    /* device write completions -> the fio writes they carried */
+                    for (uint32_t zi = 0; zi < 32; zi++) {
+                        if (!plug_busy[zi] || !h.done[128U + zi]) continue;
+                        h.done[128U + zi] = false;
+                        plug_busy[zi] = false;
+                        for (int k = 0; k < plug_cmd_n[zi]; k++) {
+                            int s = plug_cmd_slots[zi][k];
+                            h.done[s] = true;
+                            h.done_ns[s] = h.done_ns[128U + zi];
+                        }
+                        plug_cmd_n[zi] = 0;
+                        if (plug_pend_n[zi] > 0) PLUG_SUBMIT(zi, now);
+                    }
                     for (int s = 0; s < qd; s++) {
-                        bool need_submit = (slot_w_zi[s] == -2);
-                        if (h.done[s] && slot_w_zi[s] != -2) {
-                            if (slot_w_zi[s] >= 0) {
-                                z_wr_locked[slot_w_zi[s]] = false;
-                                slot_w_zi[s] = -1;
-                            }
-                            if (now >= ramp_end) {
+                        bool finished = (slot_state[s] == 1 || slot_state[s] == 2) && h.done[s];
+                        if (finished) {
+                            if (now >= ramp_end && h.done_ns[s] <= run_end) {
                                 double lus = (h.done_ns[s] - sub_ns[s]) / 1000.0;
                                 if (is_rd[s] && r_ios < 200000) r_lats[r_ios++] = lus;
                                 else if (!is_rd[s] && w_ios < 200000) w_lats[w_ios++] = lus;
                             }
                             h.done[s] = false;
-                            need_submit = true;
+                            slot_state[s] = 0;
                         }
-                        if (!need_submit) continue;
-                        if (now >= run_end) { h.done[s] = true; slot_w_zi[s] = -2; continue; }
-
-                        bool want_wr = slot_pending_wr[s] ? true : ((int)(xorshift64(&rng) % 100ULL) >= ratio);
-                        if (want_wr) {
-                            int pick_w = -1;
-                            uint32_t start_k = (uint32_t)(xorshift64(&rng) % 8ULL);
-                            for (uint32_t k = 0; k < 8; k++) {
-                                uint32_t zi = open_pool[(start_k + k) % 8U];
-                                if (!z_wr_locked[zi]) { pick_w = (int)zi; break; }
-                            }
-                            if (pick_w >= 0) {
-                                uint32_t zi = (uint32_t)pick_w;
-                                uint64_t z_end = (uint64_t)(16U + zi) * p.zone_sectors + p.zone_sectors;
-                                if (z_wps[zi] + bs_sec > z_end) {
-                                    for (uint32_t tries = 0; tries < 32; tries++) {
-                                        uint32_t cand = (next_repl_z++) % 32U;
-                                        bool in_pool = false;
-                                        for (int k = 0; k < 8; k++) if (open_pool[k] == cand) in_pool = true;
-                                        if (!in_pool && !z_wr_locked[cand]) {
-                                            for (int k = 0; k < 8; k++) if (open_pool[k] == zi) open_pool[k] = cand;
-                                            zi = cand;
-                                            break;
-                                        }
-                                    }
-                                    hds_submit(d, now, 250ULL, HDS_OP_ZONE_RESET, (uint64_t)(16U + zi) * p.zone_sectors, 0, 0);
-                                    z_wps[zi] = (uint64_t)(16U + zi) * p.zone_sectors;
-                                }
-                                z_wr_locked[zi] = true;
-                                slot_w_zi[s] = (int)zi;
-                                slot_pending_wr[s] = false;
-                                h.done[s] = false;
-                                uint64_t lba = z_wps[zi];
-                                z_wps[zi] += bs_sec;
-                                sub_ns[s] = now + 8000ULL;
-                                is_rd[s] = false;
-                                hds_submit(d, now + 8000ULL, (uint64_t)s, HDS_OP_WRITE, lba, bs_sec, 0);
-                            } else {
-                                h.done[s] = true;
-                                slot_w_zi[s] = -2;
-                                slot_pending_wr[s] = true;
-                            }
-                        } else {
-                            uint32_t zi = (uint32_t)(xorshift64(&rng) % 32ULL);
-                            uint64_t z_base = (uint64_t)(16U + zi) * p.zone_sectors;
-                            uint64_t avail_sec = (z_wps[zi] > z_base + bs_sec) ? (z_wps[zi] - z_base) : 262144ULL;
-                            uint64_t nblks = avail_sec / bs_sec;
-                            if (nblks == 0) nblks = 1;
-                            uint64_t lba = z_base + (xorshift64(&rng) % nblks) * bs_sec;
-                            slot_w_zi[s] = -1;
-                            slot_pending_wr[s] = false;
-                            h.done[s] = false;
-                            sub_ns[s] = now + 8000ULL;
-                            is_rd[s] = true;
-                            hds_submit(d, now + 8000ULL, (uint64_t)s, HDS_OP_READ, lba, bs_sec, 0);
-                        }
+                        if (!running) continue;
+                        if (slot_state[s] == 0) ISSUE(s, now + 8000ULL, false);
+                        else if (slot_state[s] == 3) ISSUE(s, now + 8000ULL, true);
                     }
                 }
-                for (;;) {
-                    bool any = false;
-                    for (int s = 0; s < qd; s++) if (!h.done[s] && slot_w_zi[s] != -2) any = true;
-                    if (!any) break;
-                    hds_ns_t nxt = hds_next_event(d);
-                    if (nxt == HDS_NEVER) break;
-                    now = nxt;
-                    hds_advance(d, now);
-                }
-                run_sync_op(d, &h, &now, HDS_OP_FLUSH, 0, 0, 0, NULL);
+#undef ISSUE
+#undef PLUG_SUBMIT
 
-                double dur_s = 2.0;
+                if (getenv("HDS_VALIDATE_DEBUG") && dev_cmds)
+                    fprintf(stderr, "smr r%d %uk qd%d: %" PRIu64 " write cmds, avg %.1f KiB\n",
+                            ratio, bs_kb, qd, dev_cmds, dev_sec / 2.0 / (double)dev_cmds);
+                /* the script's estimate: measured write bytes x (1 + ramp/runtime) */
+                cum_written_sec += (uint64_t)((double)w_ios * bs_sec * (1.0 + 1.5 / 4.0));
+                double dur_s = 4.0;
                 double tot_iops = (r_ios + w_ios) / dur_s;
                 double tot_mib_s = ((r_ios + w_ios) * (double)bs_kb / 1024.0) / dur_s;
                 double rp50 = 0, wp50 = 0;

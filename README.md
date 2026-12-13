@@ -2,8 +2,8 @@
 
 A physics-calibrated model of the **14 TB HGST Ultrastar DC HC620** (`HSH721414ALE6M0`, firmware `T240`) host-managed ZBC SMR HDD, with two QEMU (`11.1.92`, submodule branch `hc620-hddsim`) SCSI devices for zoned-storage and filesystem research:
 
-- **`scsi-hddsim`** — **Real-time mode**: paces guest I/O completions to match physical HC620 latency, bandwidth, and NCQ scheduling (`Log-R² = 0.989`, `6.6%–8.0%` median APE vs. hardware).
-- **`scsi-hddsim-fast`** — **Fast mode**: executes guest I/O at host DRAM (`ram=on`) or NVMe SSD (`drive=...`) speed while asynchronously accumulating modeled drive busy time (`3.5×–12.2×` faster design exploration).
+- **`scsi-hddsim`** — **Real-time mode**: paces guest I/O completions to match physical HC620 latency, bandwidth, and NCQ scheduling (`Log-R² = 0.985`, `10.7%–13.6%` median APE vs. hardware; see section 8 of docs/hardware-findings.md).
+- **`scsi-hddsim-fast`** — **Fast mode**: executes guest I/O at host DRAM (`ram=on`) or NVMe SSD (`drive=...`) speed while asynchronously accumulating modeled drive busy time (`3.6×` median on the validation cells, up to `12.2×` in filesystem studies).
 
 ![Zoned Filesystem Exploration & 4-Way Validation](results/figures/hc620_zoned_fs_research.png)
 

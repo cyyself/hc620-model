@@ -1,0 +1,61 @@
+[GEOM] PMR zones: 0..523 (524), SMR zones: 524..52155 (51632)
+[PREFILL] Initializing PMR zones 0..15...
+=== SUITE 1: PMR Heavy Matrix (125 runs) ===
+  [PMR   1] R/W=100/  0 BS=4k    QD= 1 -> BW=  0.33 MiB/s (R=  0.33, W=  0.00), IOPS=   83.8, R_p50=12.26ms, W_p50= 0.00ms
+  [PMR   2] R/W=100/  0 BS=4k    QD= 4 -> BW=  1.34 MiB/s (R=  1.34, W=  0.00), IOPS=  341.1, R_p50= 8.29ms, W_p50= 0.00ms
+  [PMR   3] R/W=100/  0 BS=4k    QD=16 -> BW=  2.02 MiB/s (R=  2.02, W=  0.00), IOPS=  512.9, R_p50=18.48ms, W_p50= 0.00ms
+  [PMR   4] R/W=100/  0 BS=4k    QD=32 -> BW=  2.30 MiB/s (R=  2.30, W=  0.00), IOPS=  580.0, R_p50=31.06ms, W_p50= 0.00ms
+  [PMR   5] R/W=100/  0 BS=4k    QD=64 -> BW=  2.29 MiB/s (R=  2.29, W=  0.00), IOPS=  571.2, R_p50=90.70ms, W_p50= 0.00ms
+  [PMR   6] R/W=100/  0 BS=16k   QD= 1 -> BW=  2.42 MiB/s (R=  2.42, W=  0.00), IOPS=  155.2, R_p50= 6.65ms, W_p50= 0.00ms
+  [PMR   7] R/W=100/  0 BS=16k   QD= 4 -> BW=  5.02 MiB/s (R=  5.02, W=  0.00), IOPS=  320.4, R_p50= 8.22ms, W_p50= 0.00ms
+  [PMR   8] R/W=100/  0 BS=16k   QD=16 -> BW=  7.68 MiB/s (R=  7.68, W=  0.00), IOPS=  487.5, R_p50=19.01ms, W_p50= 0.00ms
+  [PMR   9] R/W=100/  0 BS=16k   QD=32 -> BW=  8.65 MiB/s (R=  8.65, W=  0.00), IOPS=  546.4, R_p50=33.82ms, W_p50= 0.00ms
+  [PMR  10] R/W=100/  0 BS=16k   QD=64 -> BW=  8.79 MiB/s (R=  8.79, W=  0.00), IOPS=  547.1, R_p50=94.90ms, W_p50= 0.00ms
+  [PMR  11] R/W=100/  0 BS=64k   QD= 1 -> BW= 10.19 MiB/s (R= 10.19, W=  0.00), IOPS=  163.0, R_p50= 5.87ms, W_p50= 0.00ms
+  [PMR  12] R/W=100/  0 BS=64k   QD= 4 -> BW= 17.97 MiB/s (R= 17.97, W=  0.00), IOPS=  286.7, R_p50= 8.98ms, W_p50= 0.00ms
+  [PMR  13] R/W=100/  0 BS=64k   QD=16 -> BW= 25.43 MiB/s (R= 25.43, W=  0.00), IOPS=  403.2, R_p50=22.41ms, W_p50= 0.00ms
+  [PMR  14] R/W=100/  0 BS=64k   QD=32 -> BW= 27.50 MiB/s (R= 27.50, W=  0.00), IOPS=  432.5, R_p50=38.01ms, W_p50= 0.00ms
+  [PMR  15] R/W=100/  0 BS=64k   QD=64 -> BW= 28.33 MiB/s (R= 28.33, W=  0.00), IOPS=  438.3, R_p50=115.87ms, W_p50= 0.00ms
+  [PMR  16] R/W=100/  0 BS=256k  QD= 1 -> BW= 33.30 MiB/s (R= 33.30, W=  0.00), IOPS=  133.2, R_p50= 7.31ms, W_p50= 0.00ms
+  [PMR  17] R/W=100/  0 BS=256k  QD= 4 -> BW= 47.84 MiB/s (R= 47.84, W=  0.00), IOPS=  190.6, R_p50=14.61ms, W_p50= 0.00ms
+  [PMR  18] R/W=100/  0 BS=256k  QD=16 -> BW= 57.99 MiB/s (R= 57.99, W=  0.00), IOPS=  228.3, R_p50=34.87ms, W_p50= 0.00ms
+  [PMR  19] R/W=100/  0 BS=256k  QD=32 -> BW= 66.40 MiB/s (R= 66.40, W=  0.00), IOPS=  258.1, R_p50=59.51ms, W_p50= 0.00ms
+  [PMR  20] R/W=100/  0 BS=256k  QD=64 -> BW= 66.28 MiB/s (R= 66.28, W=  0.00), IOPS=  249.8, R_p50=204.47ms, W_p50= 0.00ms
+  [PMR  21] R/W=100/  0 BS=1024k QD= 1 -> BW= 78.15 MiB/s (R= 78.15, W=  0.00), IOPS=   78.2, R_p50=12.78ms, W_p50= 0.00ms
+  [PMR  22] R/W=100/  0 BS=1024k QD= 4 -> BW= 99.88 MiB/s (R= 99.88, W=  0.00), IOPS=   99.1, R_p50=37.49ms, W_p50= 0.00ms
+  [PMR  23] R/W=100/  0 BS=1024k QD=16 -> BW= 93.96 MiB/s (R= 93.96, W=  0.00), IOPS=   90.4, R_p50=160.43ms, W_p50= 0.00ms
+  [PMR  24] R/W=100/  0 BS=1024k QD=32 -> BW= 92.00 MiB/s (R= 92.00, W=  0.00), IOPS=   84.8, R_p50=341.84ms, W_p50= 0.00ms
+  [PMR  25] R/W=100/  0 BS=1024k QD=64 -> BW=105.52 MiB/s (R=105.52, W=  0.00), IOPS=   90.8, R_p50=624.95ms, W_p50= 0.00ms
+  [PMR  26] R/W= 70/ 30 BS=4k    QD= 1 -> BW=  0.82 MiB/s (R=  0.57, W=  0.26), IOPS=  210.9, R_p50= 6.39ms, W_p50= 1.17ms
+  [PMR  27] R/W= 70/ 30 BS=4k    QD= 4 -> BW=  1.76 MiB/s (R=  1.20, W=  0.56), IOPS=  449.8, R_p50= 8.85ms, W_p50= 0.83ms
+  [PMR  28] R/W= 70/ 30 BS=4k    QD=16 -> BW=  2.48 MiB/s (R=  1.74, W=  0.74), IOPS=  631.5, R_p50=19.01ms, W_p50= 0.74ms
+  [PMR  29] R/W= 70/ 30 BS=4k    QD=32 -> BW=  3.07 MiB/s (R=  2.12, W=  0.95), IOPS=  777.9, R_p50=34.87ms, W_p50= 0.98ms
+  [PMR  30] R/W= 70/ 30 BS=4k    QD=64 -> BW=  2.96 MiB/s (R=  2.04, W=  0.92), IOPS=  742.1, R_p50=69.73ms, W_p50=55.31ms
+  [PMR  31] R/W= 70/ 30 BS=16k   QD= 1 -> BW=  2.53 MiB/s (R=  1.78, W=  0.76), IOPS=  162.1, R_p50= 6.65ms, W_p50= 1.38ms
+  [PMR  32] R/W= 70/ 30 BS=16k   QD= 4 -> BW=  6.33 MiB/s (R=  4.43, W=  1.90), IOPS=  404.4, R_p50= 8.98ms, W_p50= 0.91ms
+  [PMR  33] R/W= 70/ 30 BS=16k   QD=16 -> BW=  9.69 MiB/s (R=  6.74, W=  2.95), IOPS=  616.4, R_p50=22.15ms, W_p50= 0.92ms
+  [PMR  34] R/W= 70/ 30 BS=16k   QD=32 -> BW=  6.99 MiB/s (R=  4.79, W=  2.21), IOPS=  440.0, R_p50=16.91ms, W_p50=175.11ms
+  [PMR  35] R/W= 70/ 30 BS=16k   QD=64 -> BW=  6.18 MiB/s (R=  4.31, W=  1.87), IOPS=  380.5, R_p50=73.92ms, W_p50=329.25ms
+  [PMR  36] R/W= 70/ 30 BS=64k   QD= 1 -> BW=  5.48 MiB/s (R=  3.73, W=  1.74), IOPS=   87.6, R_p50= 7.96ms, W_p50= 1.43ms
+  [PMR  37] R/W= 70/ 30 BS=64k   QD= 4 -> BW= 19.37 MiB/s (R= 13.89, W=  5.48), IOPS=  309.1, R_p50=10.16ms, W_p50= 1.02ms
+  [PMR  38] R/W= 70/ 30 BS=64k   QD=16 -> BW= 18.72 MiB/s (R= 13.11, W=  5.62), IOPS=  296.0, R_p50=15.01ms, W_p50=114.82ms
+  [PMR  39] R/W= 70/ 30 BS=64k   QD=32 -> BW= 20.53 MiB/s (R= 14.43, W=  6.10), IOPS=  321.0, R_p50=17.96ms, W_p50=250.61ms
+  [PMR  40] R/W= 70/ 30 BS=64k   QD=64 -> BW= 18.61 MiB/s (R= 12.87, W=  5.75), IOPS=  283.2, R_p50=95.94ms, W_p50=404.75ms
+  [PMR  41] R/W= 70/ 30 BS=256k  QD= 1 -> BW= 14.68 MiB/s (R=  9.81, W=  4.87), IOPS=   58.7, R_p50= 9.90ms, W_p50= 1.76ms
+  [PMR  42] R/W= 70/ 30 BS=256k  QD= 4 -> BW= 53.79 MiB/s (R= 37.92, W= 15.87), IOPS=  214.4, R_p50=14.22ms, W_p50= 1.38ms
+  [PMR  43] R/W= 70/ 30 BS=256k  QD=16 -> BW= 57.88 MiB/s (R= 39.26, W= 18.62), IOPS=  227.8, R_p50=26.61ms, W_p50=121.11ms
+  [PMR  44] R/W= 70/ 30 BS=256k  QD=32 -> BW= 60.53 MiB/s (R= 41.30, W= 19.23), IOPS=  234.7, R_p50=35.39ms, W_p50=283.12ms
+  [PMR  45] R/W= 70/ 30 BS=256k  QD=64 -> BW= 62.14 MiB/s (R= 42.69, W= 19.45), IOPS=  233.9, R_p50=152.04ms, W_p50=413.14ms
+  [PMR  46] R/W= 70/ 30 BS=1024k QD= 1 -> BW= 65.09 MiB/s (R= 48.38, W= 16.71), IOPS=   65.1, R_p50=17.17ms, W_p50= 3.26ms
+  [PMR  47] R/W= 70/ 30 BS=1024k QD= 4 -> BW= 97.36 MiB/s (R= 71.48, W= 25.88), IOPS=   96.6, R_p50=40.63ms, W_p50= 2.87ms
+  [PMR  48] R/W= 70/ 30 BS=1024k QD=16 -> BW= 97.15 MiB/s (R= 68.84, W= 28.30), IOPS=   93.5, R_p50=98.04ms, W_p50=127.40ms
+  [PMR  49] R/W= 70/ 30 BS=1024k QD=32 -> BW= 96.13 MiB/s (R= 63.70, W= 32.43), IOPS=   89.0, R_p50=244.32ms, W_p50=396.36ms
+  [PMR  50] R/W= 70/ 30 BS=1024k QD=64 -> BW=104.16 MiB/s (R= 74.01, W= 30.15), IOPS=   89.5, R_p50=549.45ms, W_p50=692.06ms
+  [PMR  51] R/W= 50/ 50 BS=4k    QD= 1 -> BW=  0.96 MiB/s (R=  0.48, W=  0.48), IOPS=  246.1, R_p50= 6.85ms, W_p50= 1.52ms
+  [PMR  52] R/W= 50/ 50 BS=4k    QD= 4 -> BW=  2.38 MiB/s (R=  1.22, W=  1.16), IOPS=  609.2, R_p50= 8.85ms, W_p50= 0.57ms
+  [PMR  53] R/W= 50/ 50 BS=4k    QD=16 -> BW=  2.85 MiB/s (R=  1.43, W=  1.42), IOPS=  727.1, R_p50=23.72ms, W_p50= 0.96ms
+  [PMR  54] R/W= 50/ 50 BS=4k    QD=32 -> BW=  2.20 MiB/s (R=  1.11, W=  1.09), IOPS=  554.5, R_p50=22.94ms, W_p50=77.07ms
+  [PMR  55] R/W= 50/ 50 BS=4k    QD=64 -> BW=  2.11 MiB/s (R=  1.01, W=  1.10), IOPS=  524.3, R_p50=51.64ms, W_p50=166.72ms
+  [PMR  56] R/W= 50/ 50 BS=16k   QD= 1 -> BW=  3.57 MiB/s (R=  1.68, W=  1.89), IOPS=  228.2, R_p50= 6.46ms, W_p50= 1.35ms
+  [PMR  57] R/W= 50/ 50 BS=16k   QD= 4 -> BW=  7.14 MiB/s (R=  3.58, W=  3.55), IOPS=  456.0, R_p50= 8.98ms, W_p50= 0.98ms
+  [PMR  58] R/W= 50/ 50 BS=16k   QD=16 -> BW=  5.33 MiB/s (R=  2.68, W=  2.65), IOPS=  337.4, R_p50=10.94ms, W_p50=81.26ms

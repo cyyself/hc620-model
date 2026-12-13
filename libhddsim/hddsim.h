@@ -158,6 +158,39 @@ typedef struct {
     double   head_bpi_scale[16];
     uint32_t serp_tracks_per_band;
     double   dirty_flush_ovh_us;
+
+    /* Short-stroke seek regime: below seek_knee_du (fraction of full stroke) the
+     * seek time rises as seek_short_ms + k*sqrt(du), joining the long-stroke
+     * a + b*sqrt(du) + c*du curve at the knee. seek_knee_du = 0 disables it. */
+    double   seek_knee_du;
+    double   seek_short_ms;
+    /* Radial span of the conventional (CMR) zones, 0 = OD .. 1 = ID; zone 0 is
+     * outermost and the zones run inward in LBA order. */
+    double   pmr_u_start;
+    double   pmr_u_end;
+    /* Write-cache destage search width: dirty zones scanned per pick and the
+     * cap on cached conventional-zone extents. */
+    uint32_t destage_scan_zones;
+    uint32_t wce_max_conv_extents;
+    /* Flush journal: when a cache flush finds at least flush_journal_min_exts dirty
+     * conventional-zone extents, the drive commits all of them in one sequential
+     * journal write (fixed cost + per-extent cost + bytes at journal speed) instead
+     * of destaging each to its home location. 0 disables. */
+    uint32_t flush_journal_min_exts;
+    double   flush_journal_ovh_us;
+    double   flush_journal_ext_us;
+    double   flush_journal_mib_s;
+    /* Front-end time the drive spends accepting each cached conventional-zone write,
+     * serial with the link transfer: it caps small cached writes at ~2,000/s. */
+    double   wce_conv_admit_us;
+    /* Same for each cached sequential-zone (SMR) write command: the drives took
+     * 1,500-1,800 write commands/s at every queue depth (block-layer stats in the
+     * 3-disk matrix). When > 0 it replaces the zone-switch pipeline. */
+    double   wce_smr_admit_us;
+    /* Time from a read command's arrival until the drive can schedule it. On the
+     * critical path when the actuator is idle (QD1); hidden behind the current
+     * media operation at depth. */
+    double   read_decode_us;
 } hds_params_t;
 
 typedef struct {

@@ -1,0 +1,13 @@
+{"tag":"fill_4k_qd1","sync_us":458170}
+{"tag":"fill_4k_qd32","sync_us":373614}
+{"tag":"fill_16k_qd1","sync_us":774327}
+{"tag":"fill_16k_qd32","sync_us":670068}
+{"tag":"fill_64k_qd1","sync_us":418810}
+{"tag":"fill_64k_qd32","sync_us":408213}
+{"tag":"fill_256k_qd1","sync_us":393112}
+{"tag":"fill_256k_qd32","sync_us":448024}
+{"tag":"fill_1m_qd1","sync_us":405189}
+{"tag":"fill_1m_qd32","sync_us":436716}
+{"tag":"burst_4k_64","sync_us":10563}
+{"tag":"burst_64k_64","sync_us":32410}
+{"tag":"burst_4k_256","sync_us":29192}

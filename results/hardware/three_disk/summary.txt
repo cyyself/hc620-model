@@ -1,0 +1,51 @@
+A. Sequential 1MiB QD4, per sampled zone (MB/s)   write:    sdf    sdg    sdh   | read:    sdf    sdg    sdh
+  zone    524 (  1.0%)             249.7  248.6  246.0   |        251.6  252.8  250.9
+  zone   2768 (  5.3%)             251.1  250.2  247.4   |        254.9  254.0  250.2
+  zone   5013 (  9.6%)             250.9  227.7  244.0   |        253.0  230.6  246.3
+  zone   7258 ( 13.9%)             237.3  250.4  237.8   |        236.9  251.6  238.8
+  zone   9503 ( 18.2%)             236.1  251.8  236.1   |        239.5  254.2  240.5
+  zone  11748 ( 22.5%)             222.6  228.8  233.4   |        221.3  230.0  236.5
+  zone  13992 ( 26.8%)             233.6  229.4  227.7   |        235.9  230.4  227.7
+  zone  16237 ( 31.1%)             225.8  213.9  224.3   |        227.5  215.3  226.5
+  zone  18482 ( 35.4%)             229.0  225.8  222.6   |        228.3  225.2  222.2
+  zone  20727 ( 39.7%)             214.1  226.0  222.0   |        219.7  226.5  220.4
+  zone  22972 ( 44.0%)             206.5  194.7  217.2   |        206.3  194.0  219.3
+  zone  25217 ( 48.3%)             196.4  201.2  189.3   |        197.5  203.4  188.8
+  zone  27461 ( 52.7%)             189.4  201.2  176.3   |        189.0  202.7  177.9
+  zone  29706 ( 57.0%)             188.4  186.8  164.5   |        189.6  186.7  163.8
+  zone  31951 ( 61.3%)             195.7  186.4  175.6   |        196.9  188.9  174.6
+  zone  34196 ( 65.6%)             178.8  171.5  172.1   |        177.9  171.7  175.3
+  zone  36441 ( 69.9%)             170.8  165.7  185.6   |        170.8  165.2  185.5
+  zone  38686 ( 74.2%)             156.4  174.9  160.3   |        155.3  173.9  160.5
+  zone  40930 ( 78.5%)             158.8  148.1  164.5   |        158.7  147.7  164.1
+  zone  43175 ( 82.8%)             139.7  146.4  157.4   |        139.7  141.9  156.7
+  zone  45420 ( 87.1%)             145.7  144.1  144.4   |        145.4  143.5  143.4
+  zone  47665 ( 91.4%)             134.2  141.8  133.4   |        133.4  140.7  133.5
+  zone  49910 ( 95.7%)             121.7  131.7  134.8   |        121.2  129.4  134.8
+  zone  52155 (100.0%)             115.9  111.4  114.8   |        115.9  110.9  115.3
+  mean write: sdf=193.7  sdg=194.1  sdh=193.0
+  mean read : sdf=194.4  sdg=194.6  sdh=193.9
+
+B. Full-stroke 4K random read
+  rr_full_qd1          sdf:     83.8 IOPS  mean   11.89 ms  p99   20.32 ms | sdg:     83.0 IOPS  mean   12.01 ms  p99   20.58 ms | sdh:     83.1 IOPS  mean   11.99 ms  p99   20.58 ms
+  rr_full_qd32         sdf:    234.3 IOPS  mean  136.68 ms  p99  591.40 ms | sdg:    238.5 IOPS  mean  134.13 ms  p99  583.01 ms | sdh:    236.2 IOPS  mean  135.29 ms  p99  583.01 ms
+
+C. Conventional zones (first 8 GiB), 4K random
+  conv_randread_qd1    sdf:    168.8 IOPS  mean    5.90 ms  p99   10.03 ms | sdg:    169.8 IOPS  mean    5.87 ms  p99   10.16 ms | sdh:    166.3 IOPS  mean    5.99 ms  p99   10.29 ms
+  conv_randread_qd32   sdf:    596.6 IOPS  mean   53.62 ms  p99  316.67 ms | sdg:    575.5 IOPS  mean   55.67 ms  p99  358.61 ms | sdh:    569.0 IOPS  mean   56.24 ms  p99  341.84 ms
+
+
+  conv_randwrite_qd1   sdf:    552.9 IOPS  mean    1.79 ms  p99    9.11 ms | sdg:    553.5 IOPS  mean    1.79 ms  p99    9.37 ms | sdh:    586.1 IOPS  mean    1.69 ms  p99    6.98 ms
+  conv_randwrite_qd32  sdf:    539.9 IOPS  mean   59.20 ms  p99  101.19 ms | sdg:    551.4 IOPS  mean   58.04 ms  p99  107.48 ms | sdh:    585.2 IOPS  mean   54.61 ms  p99   87.56 ms
+
+C. Conventional zones sequential 1MiB
+  conv_seqw            sdf:  154.6 MB/s | sdg:  155.2 MB/s | sdh:  155.1 MB/s
+
+
+  conv_seqr            sdf:  154.2 MB/s | sdg:  154.3 MB/s | sdh:  154.5 MB/s
+
+D. All three concurrently, 4 GiB seq at mid-stroke
+  conc_write           sdf:  200.0 MB/s | sdg:  196.2 MB/s | sdh:  197.8 MB/s
+
+
+  conc_read            sdf:  199.2 MB/s | sdg:  196.8 MB/s | sdh:  198.2 MB/s

@@ -19,7 +19,7 @@ ZONE_SECTORS_DEFAULT = 524288  # 256 MiB
 BLKRESETZONE = 0x40101285  # _IOW(0x12, 133, struct blk_zone_range)
 
 
-def check_device_safety(dev: str, allow_emulated: bool):
+def check_device_safety(dev: str, allow_emulated: bool, any_hc620: bool = False):
     bname = os.path.basename(os.path.realpath(dev))
     zoned_path = f"/sys/block/{bname}/queue/zoned"
     size_path = f"/sys/block/{bname}/size"
@@ -41,7 +41,12 @@ def check_device_safety(dev: str, allow_emulated: bool):
         with open(model_path) as f:
             model = f.read().strip()
 
-    if not allow_emulated:
+    if any_hc620:
+        if not model.startswith(("HSH721414", "HGST HSH721414")) or total_sectors != 27344764928:
+            raise RuntimeError(f"SAFETY ABORT: {dev} is not a 14 TB HC620 (model={model})")
+        if os.listdir(f"/sys/block/{bname}/holders"):
+            raise RuntimeError(f"SAFETY ABORT: {dev} has holders")
+    elif not allow_emulated:
         if dev != "/dev/sdc" or not model.startswith("HSH721414ALE6M0") or total_sectors != 27344764928:
             raise RuntimeError(
                 f"SAFETY ABORT: Expected /dev/sdc HSH721414ALE6M0 (27344764928 sectors), "
@@ -156,13 +161,31 @@ def extract_fio_metrics(job: dict) -> dict:
             "clat_p95_us": pct.get("95.000000", 0) / 1000.0,
             "clat_p99_us": pct.get("99.000000", 0) / 1000.0,
         }
+    if "device_stats" in job:
+        out["device_stats"] = job["device_stats"]
     out["total_bw_mib_s"] = out["read"]["bw_mib_s"] + out["write"]["bw_mib_s"]
     out["total_iops"] = out["read"]["iops"] + out["write"]["iops"]
     return out
 
 
+DISKSTATS_DEV = None
+
+
+def read_diskstats(bname: str) -> dict:
+    with open(f"/sys/block/{bname}/stat") as f:
+        v = [int(x) for x in f.read().split()]
+    return {"rd_ios": v[0], "rd_merges": v[1], "rd_sec": v[2], "wr_ios": v[4], "wr_merges": v[5], "wr_sec": v[6]}
+
+
+LAT_LOG_DIR = None
+
+
 def run_fio(args_list: list[str]) -> dict:
     cmd = ["fio", "--invalidate=0", "--output-format=json"] + args_list
+    if LAT_LOG_DIR:
+        name = next(a.split("=", 1)[1] for a in args_list if a.startswith("--name="))
+        cmd += [f"--write_lat_log={LAT_LOG_DIR}/{name}", "--log_offset=1"]
+    before = read_diskstats(DISKSTATS_DEV) if DISKSTATS_DEV else None
     proc = subprocess.run(cmd, capture_output=True, text=True)
     stdout = proc.stdout
     idx = stdout.find("{")
@@ -171,7 +194,11 @@ def run_fio(args_list: list[str]) -> dict:
             f"fio failed (rc={proc.returncode}): cmd={' '.join(cmd)}\n"
             f"stderr={proc.stderr}\nstdout={stdout[:500]}"
         )
-    return json.loads(stdout[idx:])
+    out = json.loads(stdout[idx:])
+    if before:
+        after = read_diskstats(DISKSTATS_DEV)
+        out["jobs"][0]["device_stats"] = {k: after[k] - before[k] for k in after}
+    return out
 
 
 def main():
@@ -183,9 +210,18 @@ def main():
     ap.add_argument("--runtime", type=float, default=4.0)
     ap.add_argument("--mode", choices=["full", "validation"], default="full",
                     help="full=complete 298-run hardware study; validation=compact 85-run full-coverage suite")
+    ap.add_argument("--any-hc620", action="store_true",
+                    help="allow any unused 14 TB HC620, not only /dev/sdc")
+    ap.add_argument("--matrix-only", action="store_true", help="run suites 1 and 2 only")
+    ap.add_argument("--lat-log-dir", default=None, help="write per-IO latency logs here")
     args = ap.parse_args()
 
-    info = check_device_safety(args.dev, args.allow_emulated)
+    info = check_device_safety(args.dev, args.allow_emulated, args.any_hc620)
+    global DISKSTATS_DEV, LAT_LOG_DIR
+    DISKSTATS_DEV = info["bname"]
+    if args.lat_log_dir:
+        os.makedirs(args.lat_log_dir, exist_ok=True)
+        LAT_LOG_DIR = args.lat_log_dir
     pmr_total = detect_pmr_zones(args.dev)
     smr_start = pmr_total
     smr_total = info["nr_zones"] - pmr_total
@@ -323,6 +359,9 @@ def main():
                     file=sys.stderr,
                 )
         save_checkpoint()
+
+    if args.matrix_only:
+        return
 
     # -------------------------------------------------------------------------
     # SUITE 3: Radial Heavy-Load Comparison (PMR vs SMR_OD vs SMR_Mid vs SMR_ID)

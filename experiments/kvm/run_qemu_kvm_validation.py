@@ -67,6 +67,47 @@ def run_fio_json(args_list):
         "jobs": j["jobs"],
     }
 
+def hdd_raw_stats(dev):
+    """Stats without --settle: in fast mode --settle drains the write cache."""
+    return json.loads(subprocess.check_output(["hddsim_ctl", "stats", dev, "--json"], text=True))
+
+# Cell order of experiments/hardware/hc620_heavy_matrix.py. On the drive each cell
+# starts with the write cache the previous cell left behind, so before measuring a
+# CMR cell we replay its predecessor (unmeasured) to give the model the same cache.
+MATRIX_ORDER = [(r, b, q) for r in (100, 70, 50, 30, 0)
+                for b in ("4k", "16k", "64k", "256k", "1024k") for q in (1, 4, 16, 32, 64)]
+
+def hw_predecessor(cell):
+    i = MATRIX_ORDER.index(cell)
+    return MATRIX_ORDER[i - 1] if i > 0 else None
+
+def pmr_fio_args(dev, ratio, bs_s, qd, name="pmr_cell"):
+    rw_arg = "randread" if ratio == 100 else ("randwrite" if ratio == 0 else "randrw")
+    eng = "psync" if qd == 1 else "libaio"
+    args = [
+        f"--name={name}", f"--filename={dev}", f"--rw={rw_arg}",
+        "--offset=0", "--size=4g", f"--bs={bs_s}", "--direct=1",
+        f"--ioengine={eng}", f"--iodepth={qd}", "--randrepeat=1", "--randseed=777",
+    ]
+    if 0 < ratio < 100:
+        args.append(f"--rwmixread={ratio}")
+    return args
+
+def warm_pmr_cache(dev, cell, is_rt):
+    pred = hw_predecessor(cell)
+    if pred is None or (cell[0] == 100 and pred[0] == 100):
+        return  # no writes on either side: the cache state does not matter
+    pr, pb, pq = pred
+    args = pmr_fio_args(dev, pr, pb, pq, name="pmr_warm")
+    if is_rt:
+        args += ["--time_based=1", "--runtime=5.5"]
+    else:
+        kb = int(pb[:-1])
+        n = max(4000 if kb <= 16 else 0, (96 * 1024) // kb)  # enough to fill the cache
+        n = int(n / max(0.3, (100 - pr) / 100.0))
+        args += [f"--number_ios={n}"]
+    run_fio_json(args)
+
 def prepopulate_smr_half(dev, start_z, count_z):
     sh(f"blkzone reset -o {start_z * ZONE_SEC} -c {count_z} {dev}")
     fd = os.open(dev, os.O_WRONLY | os.O_DIRECT)
@@ -132,15 +173,9 @@ for mode_name, dev in devs:
     # 1. PMR Heavy Matrix Subset (Zones 0..15 = 4 GiB)
     for ratio, bs_s, qd in CELLS:
         hdd_reset(dev)
-        rw_arg = "randread" if ratio == 100 else ("randwrite" if ratio == 0 else "randrw")
-        eng = "psync" if qd == 1 else "libaio"
-        args = [
-            "--name=pmr_cell", f"--filename={dev}", f"--rw={rw_arg}",
-            "--offset=0", "--size=4g", f"--bs={bs_s}", "--direct=1",
-            f"--ioengine={eng}", f"--iodepth={qd}", "--randrepeat=1", "--randseed=777",
-        ]
-        if 0 < ratio < 100:
-            args.append(f"--rwmixread={ratio}")
+        warm_pmr_cache(dev, (ratio, bs_s, qd), is_rt)
+        st0 = hdd_raw_stats(dev)
+        args = pmr_fio_args(dev, ratio, bs_s, qd)
         if is_rt:
             args += ["--time_based=1", "--ramp_time=1", "--runtime=3"]
         else:
@@ -149,7 +184,13 @@ for mode_name, dev in devs:
         t0 = time.monotonic()
         fj = run_fio_json(args)
         wall_s = time.monotonic() - t0
+        st1 = hdd_raw_stats(dev)
         st = hdd_stats(dev)
+        # Measure from the end of the warm-up, not from the reset.
+        st = dict(st)
+        st["hw_elapsed_ms"] = st1["hw_elapsed_ms"] - st0["hw_elapsed_ms"]
+        st["hw_settled_ms"] = st["hw_settled_ms"] - st0["hw_elapsed_ms"]
+        st["media_busy_ms"] = st["media_busy_ms"] - st0["media_busy_ms"]
         hw_s = st["hw_elapsed_ms"] / 1000.0
         eff_bw = fj["fio_bw_mib_s"] if is_rt else (fj["io_mib"] / hw_s if hw_s > 0 else 0.0)
         eff_iops = fj["fio_iops"] if is_rt else (fj["io_ops"] / hw_s if hw_s > 0 else 0.0)
