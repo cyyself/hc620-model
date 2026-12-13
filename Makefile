@@ -7,11 +7,13 @@ QEMUBLD := $(ROOT)/build/qemu
 INITRD  := $(ROOT)/build/vm/initramfs.cpio.gz
 LIB     := $(ROOT)/libhddsim/hddsim.c
 LIBDEPS := $(ROOT)/libhddsim/hddsim.c $(ROOT)/libhddsim/hddsim.h
+BTL     := $(ROOT)/btl/btl.c
+BTLDEPS := $(ROOT)/btl/btl.c $(ROOT)/btl/btl.h $(LIBDEPS)
 NPROC   := $(shell nproc 2>/dev/null || echo 8)
 
 .PHONY: all qemu-configure qemu test validate initramfs verify clean distclean help
 
-all: $(BIN)/hddsim_ctl $(BIN)/replay_hc620_trace $(BIN)/hddsim_selftest $(BIN)/hddsim_validate ## Build utilities, selftest, and offline validator
+all: $(BIN)/hddsim_ctl $(BIN)/replay_hc620_trace $(BIN)/hc620_btl $(BIN)/mini_dmzadm $(BIN)/paper_workloads $(BIN)/hddsim_selftest $(BIN)/btl_selftest $(BIN)/hddsim_validate ## Build utilities, BTL daemon, workloads, selftests, and validator
 
 $(BIN):
 	mkdir -p $@
@@ -22,14 +24,27 @@ $(BIN)/hddsim_ctl: $(ROOT)/tools/hddsim_ctl.c | $(BIN)
 $(BIN)/replay_hc620_trace: $(ROOT)/tools/replay_hc620_trace.c | $(BIN)
 	$(CC) -static $(CFLAGS) -o $@ $<
 
+$(BIN)/hc620_btl: $(ROOT)/tools/hc620_btl.c $(BTLDEPS) | $(BIN)
+	$(CC) -static $(CFLAGS) -o $@ $< $(BTL) $(LIB) -luring -lpthread -lm
+
+$(BIN)/mini_dmzadm: $(ROOT)/tools/mini_dmzadm.c | $(BIN)
+	$(CC) -static $(CFLAGS) -o $@ $<
+
+$(BIN)/paper_workloads: $(ROOT)/experiments/btl/paper_workloads.c | $(BIN)
+	$(CC) -static $(CFLAGS) -o $@ $< -lpthread -lm
+
 $(BIN)/hddsim_selftest: $(ROOT)/tests/hddsim_selftest.c $(LIBDEPS) | $(BIN)
 	$(CC) -D_GNU_SOURCE $(CFLAGS) -g -fsanitize=address,undefined -o $@ $< $(LIB) -lm
+
+$(BIN)/btl_selftest: $(ROOT)/tests/btl_selftest.c $(BTLDEPS) | $(BIN)
+	$(CC) -D_GNU_SOURCE $(CFLAGS) -g -fsanitize=address,undefined -o $@ $< $(BTL) $(LIB) -lm
 
 $(BIN)/hddsim_validate: $(ROOT)/tests/hddsim_validate.c $(LIBDEPS) | $(BIN)
 	$(CC) -D_GNU_SOURCE $(CFLAGS) -o $@ $< $(LIB) -lm
 
-test: $(BIN)/hddsim_selftest ## Run 10-suite ASan/UBSan model selftest (no VM needed)
+test: $(BIN)/hddsim_selftest $(BIN)/btl_selftest ## Run ASan/UBSan model and BTL selftests (no VM needed)
 	"$(BIN)/hddsim_selftest"
+	"$(BIN)/btl_selftest"
 
 validate: $(BIN)/hddsim_validate ## Run 250-cell offline validation (updates results/calibration/ & figure)
 	cd "$(ROOT)" && "$(BIN)/hddsim_validate"

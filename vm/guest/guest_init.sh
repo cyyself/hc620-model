@@ -8,6 +8,8 @@ modprobe sd_mod 2>/dev/null || true
 modprobe virtio_scsi 2>/dev/null || true
 modprobe virtio_blk 2>/dev/null || true
 modprobe nvme 2>/dev/null || true
+modprobe ublk_drv 2>/dev/null || true
+modprobe ext4 2>/dev/null || true
 modprobe f2fs 2>/dev/null || true
 modprobe btrfs 2>/dev/null || true
 modprobe zonefs 2>/dev/null || true

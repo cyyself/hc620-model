@@ -1,0 +1,20 @@
+{
+  "optane_ratio_sweep_14tb": [
+    {"label":"0.000%_NoOptane","ratio_pct":0.000,"optane_gib":0.00,"bulk_mib_s":203.04,"fua_tps":234.96,"sync_tps":42.58,"sync_lat_ms":23.484,"mixed_iops":185.79,"hdd_seek_ms":5871.1,"hdd_rot_ms":6801.9,"optane_wr_mib":0.00,"dram_mib":105.41},
+    {"label":"0.025%_3.5GiB_equiv","ratio_pct":0.025,"optane_gib":3.50,"bulk_mib_s":205.87,"fua_tps":27777.78,"sync_tps":11938.87,"sync_lat_ms":0.084,"mixed_iops":441.48,"hdd_seek_ms":866.2,"hdd_rot_ms":4380.2,"optane_wr_mib":4.05,"dram_mib":133.51},
+    {"label":"0.050%_7.0GiB_equiv","ratio_pct":0.050,"optane_gib":7.00,"bulk_mib_s":205.87,"fua_tps":27777.78,"sync_tps":11938.87,"sync_lat_ms":0.084,"mixed_iops":447.02,"hdd_seek_ms":831.8,"hdd_rot_ms":4360.0,"optane_wr_mib":4.05,"dram_mib":161.85},
+    {"label":"0.100%_14GiB_M10","ratio_pct":0.100,"optane_gib":14.00,"bulk_mib_s":205.87,"fua_tps":27777.78,"sync_tps":11938.87,"sync_lat_ms":0.084,"mixed_iops":447.02,"hdd_seek_ms":831.8,"hdd_rot_ms":4360.0,"optane_wr_mib":4.05,"dram_mib":218.60},
+    {"label":"0.200%_28GiB_equiv","ratio_pct":0.200,"optane_gib":28.00,"bulk_mib_s":205.87,"fua_tps":27777.78,"sync_tps":11938.87,"sync_lat_ms":0.084,"mixed_iops":447.02,"hdd_seek_ms":831.8,"hdd_rot_ms":4360.0,"optane_wr_mib":4.05,"dram_mib":332.10},
+    {"label":"0.400%_56GiB_equiv","ratio_pct":0.400,"optane_gib":56.00,"bulk_mib_s":205.87,"fua_tps":27777.78,"sync_tps":11938.87,"sync_lat_ms":0.084,"mixed_iops":447.02,"hdd_seek_ms":831.8,"hdd_rot_ms":4360.0,"optane_wr_mib":4.05,"dram_mib":559.10}
+  ],
+  "component_ablations_14tb": [
+    {"name":"NoOptane_Naive_Baseline","bulk_mib_s":6.25,"fua_tps":119.22,"sync_tps":45.33,"sync_lat_ms":22.062,"mixed_iops":210.67,"hdd_seek_ms":5612.4,"hdd_rot_ms":5534.0,"hdd_wa":1.017,"optane_wr_mib":0.00},
+    {"name":"NoOptane_+SeqBypass2M","bulk_mib_s":203.04,"fua_tps":119.30,"sync_tps":45.41,"sync_lat_ms":22.024,"mixed_iops":185.08,"hdd_seek_ms":6014.8,"hdd_rot_ms":6707.8,"hdd_wa":1.017,"optane_wr_mib":0.00},
+    {"name":"NoOptane_+RadialColoc","bulk_mib_s":203.04,"fua_tps":119.30,"sync_tps":46.55,"sync_lat_ms":21.482,"mixed_iops":183.67,"hdd_seek_ms":6019.1,"hdd_rot_ms":6803.6,"hdd_wa":1.017,"optane_wr_mib":0.00},
+    {"name":"NoOptane_Full_+PhaseSkipFUA","bulk_mib_s":203.04,"fua_tps":234.96,"sync_tps":42.58,"sync_lat_ms":23.484,"mixed_iops":185.79,"hdd_seek_ms":5871.1,"hdd_rot_ms":6801.9,"hdd_wa":1.017,"optane_wr_mib":0.00},
+    {"name":"OptaneM10_Naive_WriteThrough_LRU","bulk_mib_s":5.63,"fua_tps":119.22,"sync_tps":45.24,"sync_lat_ms":22.104,"mixed_iops":537.25,"hdd_seek_ms":1069.1,"hdd_rot_ms":3156.7,"hdd_wa":1.017,"optane_wr_mib":8.95},
+    {"name":"OptaneM10_WB_NoSeqBypass","bulk_mib_s":26.27,"fua_tps":27777.78,"sync_tps":11938.87,"sync_lat_ms":0.084,"mixed_iops":576.68,"hdd_seek_ms":773.6,"hdd_rot_ms":3146.7,"hdd_wa":0.000,"optane_wr_mib":8.99},
+    {"name":"OptaneM10_WB_+SeqBypass_LRU","bulk_mib_s":205.87,"fua_tps":27777.78,"sync_tps":11938.87,"sync_lat_ms":0.084,"mixed_iops":483.17,"hdd_seek_ms":761.0,"hdd_rot_ms":3975.1,"hdd_wa":0.000,"optane_wr_mib":9.04},
+    {"name":"OptaneM10_Full_HC620BTL","bulk_mib_s":205.87,"fua_tps":27777.78,"sync_tps":11938.87,"sync_lat_ms":0.084,"mixed_iops":447.02,"hdd_seek_ms":831.8,"hdd_rot_ms":4360.0,"hdd_wa":0.000,"optane_wr_mib":4.05}
+  ]
+}

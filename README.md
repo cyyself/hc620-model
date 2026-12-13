@@ -25,8 +25,9 @@ See [docs/running.md](docs/running.md) for prerequisites, submodule initializati
 | Path | Contents |
 |---|---|
 | `libhddsim/` | Standalone discrete-event drive physics and firmware library |
+| `btl/` | Unified 3-tier ZBC block translation layer (`HC620-BTL`: optional Optane `T0` + PMR `T1` + `2 MiB` SMR `T2`) |
 | `qemu/` | Git submodule (`hc620-hddsim` branch) adding `scsi-hddsim` & `scsi-hddsim-fast` |
-| `tools/` | Guest telemetry CLI (`hddsim_ctl`) and trace replayer |
+| `tools/` | Guest telemetry CLI (`hddsim_ctl`), `ublk` BTL daemon (`hc620_btl`), `mini_dmzadm`, and trace replayer |
 | `tests/` | Library selftest and offline parity validation |
 | `vm/` | KVM launcher, initramfs builder, and live verification suite |
 | `experiments/` | Hardware probes, calibration, KVM benchmarks, and filesystem studies |
@@ -61,6 +62,7 @@ hddsim_ctl stats /dev/sda --settle
 
 ## Further Reading
 
+- [HC620-BTL & 0.1% Intel Optane Translation Layer](docs/btl-optane-design.md) — workload laws, 3-tier `2 MiB` superpage architecture (`14 TB` + `14 GiB` Optane M10 & No-Optane modes), and live KVM evaluation vs. `dm-zoned`
 - [Empirical Hardware Findings](docs/hardware-findings.md) — per-head BPI sawtooth, serpentine cylinder bands, `u_PMR = 0.673`, flush-`FUA` revolution slip, and `ABAB` cliff
 - [Running & Setup Guide](docs/running.md) — prerequisites, out-of-tree QEMU build, QOM properties (`head_profile=on`), and telemetry fields
 - [Model & Device Architecture](docs/architecture.md) — HC620 hardware constants, ZBC layer, and crash-consistency design
