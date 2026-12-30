@@ -1,0 +1,42 @@
+c[?7l[2J[0mSeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+
+
+iPXE (http://ipxe.org) 00:03.0 CA00 PCI2.10 PnP PMM+BEFD1A80+BEF31A80 CA00
+Press Ctrl-B to configure iPXE (PCI 00:03.0)...                                                                               
+
+
+Booting from ROM...
+c[?7l[2J=== KVM GUEST BOOTED: Linux (none) 7.2.11+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 7.2.11-1~bpo13+1 (2026-10-18) x86_64 GNU/Linux ===
+=== STARTING TRIAL BTRFS_ZONED-1 (arm=BTRFS_ZONED, fs=btrfs_zoned, split=False) ===
+Verified 3x HC620 geometry: {'nr_zones': 512, 'conv': 34, 'swr': 0}
+Generator preflight: 1219.88 MiB/s
+--- Phase 0: Smoke ---
+--- Phase 1: Bulk ingest (64 x 1024 MiB) ---
+  Phase 1 done: 200.14 MiB/s (first=221.07, last_half=224.81, sync=5.3s, wr_ratio_idle=1.0037x)
+--- Phase 2: File tree (64x256 files) ---
+  Phase 2 done: 1239.92 files/s (sync=2.2s, p99=0.15ms, special_delta=None)
+--- Phase 2a: Pre-churn verify ---
+  Phase 2a done: 106.9s (160.05 MiB/s)
+--- Phase 3: Mixed churn (16 rounds) ---
+=== WROTE /mnt/vmshare/trial_result.json ===
+Traceback (most recent call last):
+  File [35m"/mnt/vmshare/guest_runner.py"[0m, line [35m775[0m, in [35m<module>[0m
+    [31mmain[0m[1;31m()[0m
+    [31m~~~~[0m[1;31m^^[0m
+  File [35m"/mnt/vmshare/guest_runner.py"[0m, line [35m533[0m, in [35mmain[0m
+    c_res = sh_json(
+        f"{WORKER} mixed_churn {WORK_ROOT} {sc['churn_rounds']} {sc['churn_stride']} "
+        f"{sc['bulk_mib']} {sc['tree_dirs']} {sc['tree_per_dir']} {sc['sync_mod']} "
+        f"{MANIFEST_DIR}/churn_updates.txt {MANIFEST_DIR}/churn_commits.txt {MANIFEST_DIR}/p3_prog.txt"
+    )
+  File [35m"/mnt/vmshare/guest_runner.py"[0m, line [35m30[0m, in [35msh_json[0m
+    out = [31msh[0m[1;31m(cmd)[0m.strip()
+          [31m~~[0m[1;31m^^^^^[0m
+  File [35m"/mnt/vmshare/guest_runner.py"[0m, line [35m26[0m, in [35msh[0m
+    raise RuntimeError(f"Command failed ({p.returncode}): {cmd}\n{p.stdout}")
+[1;35mRuntimeError[0m: [35mCommand failed (1): /mnt/workspace/build/bin/zfs_bench_worker mixed_churn /mnt/alt/work 16 4 1024 64 256 32 /tmp/hcbench_meta/churn_updates.txt /tmp/hcbench_meta/churn_commits.txt /tmp/hcbench_meta/p3_prog.txt
+fsync(.s_010625.tmp): Resource temporarily unavailable
+Mixed churn encountered error
+[0m
+=== KVM GUEST POWEROFF ===
+[  693.020182] reboot: Power down

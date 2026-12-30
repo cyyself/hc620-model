@@ -60,8 +60,29 @@ hddsim_ctl reset /dev/sda
 hddsim_ctl stats /dev/sda --settle
 ```
 
+## ZFS CMR Special Vdev & Btrfs Evaluation (3× Real-Time HC620 KVM)
+
+Using three real-time `scsi-hddsim` drives (`nr_zones=512, pmr_zones=34`, 1/16× HC620 scale) on mainline Linux `7.2.11` + OpenZFS `2.4.5` (`experiments/zfs/run_zfs_cmr_eval.py`), we evaluated whether routing ZFS metadata onto the HC620's CMR/PMR region (`special` vdev) improves `dm-zoned` performance and compared ZFS directly against Btrfs:
+
+![HC620 ZFS CMR & Btrfs Comparison](results/figures/hc620_zfs_cmr_comparison.png)
+
+| Stack (3× HC620) | Bulk Sync (MiB/s) | Last-Half (MiB/s) | Tree (files/s) | Mixed Churn (s) | Commit p99 / max (ms) | Write Ratio (incl. idle) | Peak Special % | Scrub (s) | Pass? |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| **ZFS-A** (whole-disk `dm-zoned`, no special) | 65.8 | 50.4 | 2,243 | 1,387.9 | 21,197 / 39,123 | 5.08× | — | 206.4 | PASS |
+| **ZFS-C0** (CMR metadata-only `special`, `0K`) | **81.6** | **72.8** | 2,713 | **212.8** | 1,355 / 2,309 | **3.01×** | **0.20%** | **161.6** | PASS |
+| **ZFS-C32** (CMR metadata + `≤32K` `special`) | **82.1** | **73.5** | **3,449** | 228.6 | **1,286 / 2,102** | **3.01×** | 2.92% | **161.7** | PASS |
+| **Btrfs-DMZ** (`-m raid1 -d raid5` on `dm-zoned`) | 42.3 | 38.1 | 1,157 | 552.9 | 14,013 / 42,922 | 3.26× | — | 1,078.3 | PASS |
+| **Btrfs-DMZ-R1** (`-m raid1 -d raid1` on `dm-zoned`) | 47.0 | 41.8 | 927 | 1,005.0 | 20,370 / 32,529 | 4.55× | — | 238.7 | PASS |
+| **Btrfs-Zoned\*** (`-O zoned -m raid1 -d single`, native ZBC) | **200.1** | **224.8** | 1,240 | FAILED | `fsync -> EAGAIN` | 1.00×\* | — | — | FAIL |
+
+- **CMR metadata for ZFS is transformative (`ZFS-C0` vs `ZFS-A`):** Isolating ZFS metadata onto a CMR `special` vdev (`special_small_blocks=0`) cuts Phase 3 `dm-zoned` zone resets by **8.8×** (`247 → 28`/disk), slashing mixed churn time by **6.5×** (`1,388 s → 213 s`), commit p99 latency by **15.6×** (`21.2 s → 1.35 s`), and write amplification from `5.08×` (`10.42×` in churn) to `3.01×`, while lifting sustained bulk ingest by **+44.4%**. **`C0` delivers ~95%+ of `C32`'s benefit at `14.6×` lower CMR space usage** (`0.20%` vs `2.92%`).
+- **ZFS vs. Btrfs:** Over `dm-zoned`, `ZFS-C0`/`C32` outperforms Btrfs (`RAID5` and `RAID1`) by `1.7×–1.9×` in bulk ingest, `2.4×–4.7×` in mixed churn, `10×–16×` in commit p99, and `2.3×–2.6×` in sequential verify reads. Native zoned Btrfs (`Btrfs-Zoned`) reaches `200–225 MiB/s` (`1.00×` write ratio) on sequential bulk ingest, but `mkfs.btrfs v6.14` lacks redundant zoned data RAID profiles (`-d single` only) and `fsync()` failed with `EAGAIN` under Phase 3 concurrent churn.
+
+See the full report in [results/zfs/hc620_zfs_cmr_report.md](results/zfs/hc620_zfs_cmr_report.md).
+
 ## Further Reading
 
+- [ZFS CMR Special Vdev & Btrfs Report](results/zfs/hc620_zfs_cmr_report.md) — 3× HC620 real-time KVM comparison of ZFS (`A` vs `C0` vs `C32`), Btrfs over `dm-zoned`, and native zoned Btrfs
 - [HC620-BTL & 0.1% Intel Optane Translation Layer](docs/btl-optane-design.md) — workload laws, 3-tier `2 MiB` superpage architecture (`14 TB` + `14 GiB` Optane M10 & No-Optane modes), and live KVM evaluation vs. `dm-zoned`
 - [Empirical Hardware Findings](docs/hardware-findings.md) — per-head BPI sawtooth, serpentine cylinder bands, `u_PMR = 0.673`, flush-`FUA` revolution slip, and `ABAB` cliff
 - [Running & Setup Guide](docs/running.md) — prerequisites, out-of-tree QEMU build, QOM properties (`head_profile=on`), and telemetry fields

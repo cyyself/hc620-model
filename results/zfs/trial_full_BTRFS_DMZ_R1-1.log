@@ -1,0 +1,30 @@
+c[?7l[2J[0mSeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+
+
+iPXE (http://ipxe.org) 00:03.0 CA00 PCI2.10 PnP PMM+BEFD1A80+BEF31A80 CA00
+Press Ctrl-B to configure iPXE (PCI 00:03.0)...                                                                               
+
+
+Booting from ROM...
+c[?7l[2J=== KVM GUEST BOOTED: Linux (none) 7.2.11+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 7.2.11-1~bpo13+1 (2026-10-18) x86_64 GNU/Linux ===
+=== STARTING TRIAL BTRFS_DMZ_R1-1 (arm=BTRFS_DMZ_R1, fs=btrfs_dmz, split=False) ===
+Verified 3x HC620 geometry: {'nr_zones': 512, 'conv': 34, 'swr': 0}
+Generator preflight: 1233.73 MiB/s
+dm-zoned init: 0 263192576 zoned 512 zones 0/0 cache 32/32 random 470/470 sequential
+--- Phase 0: Smoke ---
+--- Phase 1: Bulk ingest (64 x 1024 MiB) ---
+  Phase 1 done: 47.01 MiB/s (first=78.37, last_half=41.78, sync=20.0s, wr_ratio_idle=3.8838x)
+--- Phase 2: File tree (64x256 files) ---
+  Phase 2 done: 926.92 files/s (sync=4.6s, p99=0.47ms, special_delta=None)
+--- Phase 2a: Pre-churn verify ---
+  Phase 2a done: 99.6s (171.81 MiB/s)
+--- Phase 3: Mixed churn (16 rounds) ---
+  Phase 3 done: mixed=1005.0s (app=1002.3s, sync=1.8s), commit p50/p95/p99/max=952.4/6809.4/20370.3/32528.9 ms, bulk=215.93 MiB/s, overlap=7.57%
+--- Phase 4: Reassemble ---
+  Phase 4 done: reassembled cleanly in 2.77s
+--- Phase 5: Scan 1 (cold) -> Scan 2 (warm) -> Full Verify -> Scrub ---
+  Phase 5 done: scan1=204.37s, scan2=0.10s, verify=157.8 MiB/s, scrub=238.7s (ok=True)
+=== TRIAL BTRFS_DMZ_R1-1 SUMMARY: {"trial_id": "BTRFS_DMZ_R1-1", "arm": "BTRFS_DMZ_R1", "bulk_sync_mib_s": 47.01, "last_half_mib_s": 41.78, "tree_files_s": 926.92, "mixed_s": 1005.032, "commit_p50_ms": 952.386, "commit_p95_ms": 6809.407, "commit_p99_ms": 20370.286, "commit_max_ms": 32528.915, "longest_stall_s": 31.0, "min_free_rand_pct_per_disk": [0.0, 0.0, 0.0], "write_ratio_incl_idle": 4.5539, "peak_special_pct": null, "scan1_s": 204.37, "scan2_s": 0.1, "verify_read_mib_s": 157.8, "scrub_s": 238.66, "verify_ok": true, "scrub_ok": true, "reimport_ok": true} ===
+=== WROTE /mnt/vmshare/trial_result.json ===
+=== KVM GUEST POWEROFF ===
+[ 3597.989606] reboot: Power down

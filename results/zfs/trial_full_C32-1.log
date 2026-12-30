@@ -1,0 +1,29 @@
+c[?7l[2J[0mSeaBIOS (version rel-1.17.0-0-gb52ca86e094d-prebuilt.qemu.org)
+
+
+iPXE (http://ipxe.org) 00:03.0 CA00 PCI2.10 PnP PMM+BEFD1A80+BEF31A80 CA00
+Press Ctrl-B to configure iPXE (PCI 00:03.0)...                                                                               
+
+
+Booting from ROM..c[?7l[2J[0m.=== KVM GUEST BOOTED: Linux (none) 7.2.11+deb13-amd64 #1 SMP PREEMPT_DYNAMIC Debian 7.2.11-1~bpo13+1 (2026-10-18) x86_64 GNU/Linux ===
+=== STARTING TRIAL C32-1 (arm=C32, fs=zfs, split=True) ===
+Verified 3x HC620 geometry: {'nr_zones': 512, 'conv': 34, 'swr': 0}
+Generator preflight: 1219.14 MiB/s
+dm-zoned init: 0 254803968 zoned 496 zones 0/0 cache 16/16 random 470/470 sequential
+--- Phase 0: Smoke ---
+--- Phase 1: Bulk ingest (64 x 1024 MiB) ---
+  Phase 1 done: 82.05 MiB/s (first=257.49, last_half=73.53, sync=13.6s, wr_ratio_idle=2.9921x)
+--- Phase 2: File tree (64x256 files) ---
+  Phase 2 done: 3449.38 files/s (sync=1.7s, p99=0.25ms, special_delta=345104384)
+--- Phase 2a: Pre-churn verify ---
+  Phase 2a done: 119.6s (142.98 MiB/s)
+--- Phase 3: Mixed churn (16 rounds) ---
+  Phase 3 done: mixed=228.6s (app=227.2s, sync=0.6s), commit p50/p95/p99/max=233.5/911.6/1285.7/2102.0 ms, bulk=245.48 MiB/s, overlap=29.38%
+--- Phase 4: Reassemble ---
+  Phase 4 done: reassembled cleanly in 5.11s
+--- Phase 5: Scan 1 (cold) -> Scan 2 (warm) -> Full Verify -> Scrub ---
+  Phase 5 done: scan1=193.01s, scan2=0.29s, verify=405.37 MiB/s, scrub=161.7s (ok=True)
+=== TRIAL C32-1 SUMMARY: {"trial_id": "C32-1", "arm": "C32", "bulk_sync_mib_s": 82.05, "last_half_mib_s": 73.53, "tree_files_s": 3449.38, "mixed_s": 228.648, "commit_p50_ms": 233.522, "commit_p95_ms": 911.629, "commit_p99_ms": 1285.711, "commit_max_ms": 2101.953, "longest_stall_s": 13.87, "min_free_rand_pct_per_disk": [0.0, 0.0, 0.0], "write_ratio_incl_idle": 3.0075, "peak_special_pct": 2.92, "scan1_s": 193.01, "scan2_s": 0.29, "verify_read_mib_s": 405.37, "scrub_s": 161.66, "verify_ok": true, "scrub_ok": true, "reimport_ok": true} ===
+=== WROTE /mnt/vmshare/trial_result.json ===
+=== KVM GUEST POWEROFF ===
+[ 1889.191742] reboot: Power down

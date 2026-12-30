@@ -35,6 +35,10 @@ gcc -O2 -Wall -Wextra experiments/btl/bench_14tb_scale.c btl/btl.c libhddsim/hdd
 OPTANE_DEV=/dev/nvme2n1p1 python3 experiments/btl/run_kvm_btl_eval.py
 python3 experiments/btl/plot_btl_architecture.py
 python3 experiments/btl/plot_btl_research.py
+# ZFS CMR special vdev (A / C0 / C32) vs. Btrfs on 3x real-time HC620 KVM (requires OpenZFS built in build/zfs-*)
+gcc -O2 -Wall -Wextra experiments/zfs/zfs_bench_worker.c -lpthread -lcrypto -o build/bin/zfs_bench_worker
+python3 experiments/zfs/run_zfs_cmr_eval.py --scale full --trials A1,C0-1,C32-1,BTRFS_DMZ-1,BTRFS_DMZ_R1-1,BTRFS_ZONED-1 --parallel 2
+python3 experiments/zfs/plot_zfs_cmr_results.py
 ```
 
 ## 3. Physical HC620 Hardware Probes & Trace Replay (Destructive to Target Drive)
